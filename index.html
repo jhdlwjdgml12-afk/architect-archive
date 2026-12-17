@@ -1,27 +1,2586 @@
 <!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Architect Archive</title><link rel="manifest" href="manifest.json"><style>
-*{box-sizing:border-box}body{margin:0;font:14px system-ui;color:#27313a;background:#edf0f2}button,select,input{font:inherit}button,select{background:white;border:1px solid #d5dbe0;border-radius:7px;padding:9px;cursor:pointer}button.on{background:#263d50;color:white}button:disabled{opacity:.4}header,nav,#tools{display:flex;gap:7px;align-items:center;flex-wrap:wrap;padding:10px;background:white;border-bottom:1px solid #ddd}header strong{font-size:18px;letter-spacing:2px}#status{margin-left:auto;color:#53715e}main{display:flex;height:calc(100dvh - 130px);min-height:300px}aside{width:230px;overflow:auto;background:white;padding:10px;border-right:1px solid #ddd}#layers{width:220px;border-left:1px solid #ddd}#viewer{flex:1;min-width:0;display:flex;overflow:hidden;gap:5px}.pane{flex:1;min-width:0;overflow:auto;position:relative;touch-action:none;background:#dce1e5}.sheet{position:relative;margin:12px auto;background:white;box-shadow:0 2px 8px #0002;transform-origin:top left}.sheet canvas,.sheet svg{position:absolute;inset:0;width:100%;height:100%}.sheet svg{touch-action:none}.label{position:sticky;top:0;background:#fff;padding:8px;z-index:2}.row{display:flex;gap:4px;align-items:center;margin:5px 0}.row button{flex:1;text-align:left}.muted{color:#667580;font-size:12px}#tools[hidden],aside[hidden]{display:none}#empty{margin:auto;text-align:center;padding:20px}textarea{width:100%;min-height:75px}input[type=range]{width:85px}@media(max-width:800px){aside{width:155px}#layers{width:165px}header strong{font-size:14px}main{height:calc(100dvh - 180px)}}
-#viewer.compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}#viewer.compare.one{grid-template-columns:1fr;grid-template-rows:1fr}#viewer.compare.two{grid-template-rows:1fr}.pane{min-height:0}.inventory{overflow:auto;width:100%;padding:16px;background:white}.inventory table{border-collapse:collapse;width:100%}.inventory td,.inventory th{padding:8px;border-bottom:1px solid #ddd;text-align:left}.missing{color:#b45309}.divider{writing-mode:vertical-lr;width:22px;align-self:center;height:100px;flex:none}.label button{padding:5px 8px}.label select{max-width:100%;width:100%}main{flex:1;min-height:0;height:auto}body{height:100dvh;display:flex;flex-direction:column}header,nav,#tools{flex-shrink:0}.sheet{margin:12px 14px} @media(max-width:900px){#layers{position:absolute;right:0;top:150px;bottom:0;z-index:5;box-shadow:0 0 12px #0003}.inventory{padding:8px}} </style><header><strong>ARCHITECT ARCHIVE</strong><button id="import">자료 추가</button><input id="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif" hidden><button id="folder">폴더 추가</button><input id="folders" type="file" webkitdirectory multiple hidden><button data-view="inventory">자료 관리</button><button id="offline">오프라인 준비</button><button id="backup">필기 백업</button><button id="restore">필기 복원</button><input id="restoreFile" type="file" accept=".json" hidden><span id="status">준비</span></header><nav><button id="side">목록</button><select id="year"></select><select id="exam"></select><button data-view="study">자유 2분할</button><button data-view="question">문제지</button><button data-view="blank">답안작성지</button><button data-view="answer">답 보기</button><button data-view="compare">답안 비교</button><button id="mode">학습</button><button data-view="analysis">기출 분석</button><select id="answerSelect" hidden></select><button id="minus">−</button><span id="zoom">100%</span><button id="plus">＋</button><button id="fit">맞춤</button><select id="split" hidden><option>4</option><option>2</option><option>1</option></select><label id="syncLabel" hidden><input id="sync" type="checkbox" checked>동기화</label></nav><div id="tools" hidden><select id="tool"><option value="pen">펜</option><option value="high">형광펜</option><option value="erase">획 지우개</option><option value="line">직선</option><option value="rect">사각형</option><option value="ellipse">원</option><option value="arrow">화살표</option><option value="poly">다각형 채우기</option><option value="text">텍스트</option></select><input id="color" type="color" value="#d83c48"><span id="swatches"></span><label>굵기 <input id="width" type="range" min="0.1" max="5" step="0.1" value="0.5"><span id="widthText">0.5mm</span></label><label>투명도 <input id="alpha" type="range" min="5" max="100" value="100"></label><button id="undo">↶</button><button id="redo">↷</button><button id="finishPoly">다각형 완료</button><label><input id="ortho" type="checkbox">직교</label><label><input id="grid" type="checkbox" checked>모눈</label><select id="spacing"><option>1</option><option>2</option><option selected>5</option><option>10</option></select><label>모눈색 <input id="gridColor" type="color" value="#8396a5"></label><label>농도 <input id="gridAlpha" type="range" min="5" max="80" value="15"></label><label><input id="snap" type="checkbox">스냅</label><button id="layerToggle">레이어</button></div><main><aside id="list"></aside><div id="viewer"><div id="empty">기존 기출 PDF를 추가하세요.<br><small>PC는 폴더 추가, iPad는 파일 앱에서 여러 파일 선택</small></div></div><aside id="layers" hidden></aside></main><script type="module">
-const $=id=>document.getElementById(id), db=await new Promise((res,rej)=>{let r=indexedDB.open('architect-archive-ipad-v1',1);r.onupgradeneeded=()=>{r.result.createObjectStore('files',{keyPath:'id'});r.result.createObjectStore('state')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});function req(store,mode,fn){return new Promise((res,rej)=>{let t=db.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}let files=await req('files','readonly',s=>s.getAll()), state=await req('state','readonly',s=>s.get('main'))||{exams:{},notes:{},prefs:{}};let queue=Promise.resolve(); async function upload(f){}
-let pdfjs;try{pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs');pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs'}catch(e){$('status').textContent='PDF 엔진 연결 실패 — 인터넷 확인'}
-let studySlots={},studyRatio=50,solo=-1;let key='',view='study',active=false,zoom=1,answerId='',generation=0,undo=[],redo=[],panes=[],poly=null;const subjects=['대지분석및주차계획','대지분석및대지주차','대지및주차계획','단면설계및설비계획','배치계획','대지분석','대지주차','평면설계','단면설계','구조계획','계단설계','설비계획','분석조닝','대지계획','주차계획','단면설비','건축설계1','건축설계2'];function classify(f){let n=f.name.replace(/#U([0-9a-f]{4})/gi,(_,x)=>String.fromCharCode(parseInt(x,16))),p=(f.webkitRelativePath||n).replace(/#U([0-9a-f]{4})/gi,(_,x)=>String.fromCharCode(parseInt(x,16))),m=n.match(/(20\d\d)(?:년)?(?:[_ -]*(?:제)?([12])\s*(?:회|차))?/);let clean=x=>x.replace(/[\s·ㆍ_-]/g,'');let sub=subjects.find(x=>clean(n).includes(x))||subjects.find(x=>clean(p).includes(x))||'미분류';if(['대지분석및대지주차','대지및주차계획'].includes(sub))sub='대지분석및주차계획';if(sub==='단면설비')sub='단면설계및설비계획';let academy=['대한건축','카이스','KAIS','한솔'].find(a=>p.toLowerCase().includes(a.toLowerCase()))||'한솔';if(academy==='KAIS')academy='카이스';let kind=/답안작성|작성용지|답안용지|답안지/.test(n)?'blank':/모범답안|모범대안|\d안|대한건축|카이스|KAIS/i.test(n)?'answer':/문제지문|문제지|지문/.test(n)?'question':/답안작성|작성용지|답안용지|답안지/.test(p)?'blank':/모범답안|모범대안/.test(p)||academy!=='한솔'?'answer':/문제지문|문제지|지문/.test(p)?'question':'unknown';return {key:m?`${m[1]}_${m[2]||'1'}회_${sub}`:'미분류',kind,academy}}
-function save(){let snapshot=structuredClone(state);$('status').textContent='저장 중…';queue=queue.catch(()=>{}).then(async()=>{await req('state','readwrite',s=>s.put(snapshot,'main'));$('status').textContent='✓ 기기 저장 완료'}).catch(e=>{$('status').textContent='저장 실패: '+e.message;alert('저장 실패: '+e.message)});return queue}function exam(){return state.exams[key]??={layers:[],selected:null,analysis:''}}function group(f){return f.kind==='answer'?(state.notes[f.id]??={layers:[],selected:null}):exam()}function currentFiles(){return files.filter(f=>f.key===key)}function layerData(l,f,page){return (l.data??={})[f.kind==='answer'?f.id+':'+page:f.kind+':'+page]??=[]}function newLayer(g,isAnswer){if(g.layers.length>=10)return;let used=new Set(g.layers.map(l=>l.number)),n=1;while(used.has(n))n++;g.layers.forEach(l=>{l.visible=false;l.locked=true});let l={id:crypto.randomUUID?.()||String(Date.now()),number:n,name:isAnswer?'주안점 '+n:n+'회독',visible:true,locked:false,opacity:100,data:{},date:new Date().toISOString()};g.layers.push(l);g.selected=l.id;save();renderLayers();redraw()}
-let forced=null, slots={}, inventoryFilter='all', inventorySearch='';async function addFiles(input){let override=forced;forced=null;for(let f of input.files){if(!/\.(pdf|png|jpe?g|gif)$/i.test(f.name))continue;let c=override||classify(f);let id=c.key+'|'+c.kind+'|'+c.academy+'|'+f.name;if(files.some(x=>x.id===id||x.name===f.name&&x.blob.size===f.size))continue;let item={...c,id,name:f.name,path:f.webkitRelativePath||f.name,blob:f};await req('files','readwrite',s=>s.put(item));files.push(item)}input.value='';refresh();$('status').textContent='자료 저장 완료'}$('import').onclick=()=>{forced=null;$('files').click()};$('folder').onclick=()=>{forced=null;$('folders').click()};$('files').onchange=e=>addFiles(e.target).catch(e=>alert(e));$('folders').onchange=$('files').onchange;
-function addHere(academy,kind='answer',k=key){forced={key:k,kind,academy};$('files').click()}
-async function editFile(f){let k=prompt('연도_회차_과목',f.key);if(!k)return;let kind=prompt('question=문제지, blank=답안작성지, answer=모범답안, unknown=미분류',f.kind);if(!['question','blank','answer','unknown'].includes(kind))return;let academy=prompt('학원명',f.academy);if(!academy)return;let item={...f,key:k,kind,academy};await req('files','readwrite',s=>s.put(item));Object.assign(f,item);refresh()}
-function inventory(){let d=document.createElement('div');d.className='inventory';$('viewer').append(d);let h=document.createElement('h2');h.textContent='자료 관리 · '+files.length+'개 등록';d.append(h);let note=document.createElement('p');note.textContent='미등록은 학원 원본 제공 여부 미확인 상태입니다. 등록된 시험 과목을 기준으로 비교합니다.';d.append(note);let filter=document.createElement('select');for(let [v,t] of [['all','전체'],['missing','미등록 포함'],['unknown','미분류'],['files','파일 목록']])filter.add(new Option(t,v));filter.value=inventoryFilter;filter.onchange=()=>{inventoryFilter=filter.value;render()};let search=document.createElement('input');search.placeholder='연도 / 과목 / 파일명 검색';search.value=inventorySearch;search.onchange=()=>{inventorySearch=search.value;render()};d.append(filter,search);let exportBtn=document.createElement('button');exportBtn.textContent='목록 CSV';exportBtn.onclick=()=>{let q=x=>'"'+String(x??'').replaceAll('"','""')+'"';let csv=[['시험','종류','학원','파일명','경로'],...files.map(f=>[f.key,f.kind,f.academy,f.name,f.path])].map(r=>r.map(q).join(',')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='archive_inventory.csv';a.click()};d.append(exportBtn);let table=document.createElement('table');d.append(table);let row=(cells,head=false)=>{let r=table.insertRow();for(let c of cells){let t=document.createElement(head?'th':'td');if(c instanceof Node)t.append(c);else t.textContent=c;r.append(t)}};let match=x=>x.includes(inventorySearch);if(['files','unknown'].includes(inventoryFilter)){row(['시험','종류','학원','파일명','수정'],true);for(let f of files.filter(f=>(inventoryFilter!=='unknown'||f.kind==='unknown'||f.key.includes('미분류'))&&match(f.key+f.name+f.academy))){let b=document.createElement('button');b.textContent='분류 수정';b.onclick=()=>editFile(f);row([f.key,f.kind,f.academy,f.name,b])}return}row(['시험','문제지','답안작성지','한솔','대한건축','카이스','기타'],true);for(let k of [...new Set(files.map(f=>f.key))].sort().reverse().filter(match)){let fs=files.filter(f=>f.key===k),groups=[['question','한솔'],['blank','한솔'],...['한솔','대한건축','카이스','기타'].map(a=>['answer',a])],counts=groups.map(([t,a])=>fs.filter(f=>f.kind===t&&(t!=='answer'||(a==='기타'?!['한솔','대한건축','카이스'].includes(f.academy):f.academy===a))));if(inventoryFilter==='missing'&&counts.slice(0,5).every(x=>x.length))continue;let b=document.createElement('button');b.textContent=k;b.onclick=()=>choose(k);row([b,...counts.map((arr,i)=>{let box=document.createElement('div');if(arr.length){let details=document.createElement('details'),sum=document.createElement('summary');sum.textContent=arr.length+'개';details.append(sum);for(let f of arr){let x=document.createElement('button');x.textContent=f.name;x.onclick=()=>editFile(f);details.append(x)}box.append(details)}else{box.textContent='미등록 ';box.className='missing'}let add=document.createElement('button');add.textContent='＋';add.onclick=()=>addHere(groups[i][1],groups[i][0],k);box.append(add);return box})])}}
-function refresh(){let keys=[...new Set(files.map(f=>f.key))].sort().reverse(),years=[...new Set(keys.map(k=>k.slice(0,4)))];let y=$('year').value||key.slice(0,4)||years[0];$('year').replaceChildren(...years.map(x=>new Option(x,x)));$('year').value=years.includes(y)?y:years[0];let filtered=keys.filter(k=>k.startsWith($('year').value));$('exam').replaceChildren(...filtered.map(k=>new Option(k.slice(5).replace('_',' · '),k)));if(!filtered.includes(key))key=filtered[0]||'';$('exam').value=key;list();render()}function list(){$('list').replaceChildren();for(let k of [...new Set(files.map(f=>f.key))].sort().reverse().filter(k=>k.startsWith($('year').value))){let b=document.createElement('button');b.style.cssText='display:block;width:100%;margin:5px 0;text-align:left';b.textContent=k.slice(5).replace('_',' · ')+'  '+(state.exams[k]?.layers.length||0)+'/10';b.className=k===key?'on':'';b.onclick=()=>choose(k);$('list').append(b)}}function choose(k){key=k;view='study';active=false;zoom=1;answerId='';undo=[];redo=[];state.prefs.last=k;save();refresh()}$('year').onchange=()=>{key='';refresh()};$('exam').onchange=()=>choose($('exam').value);$('side').onclick=()=>$('list').hidden=!$('list').hidden;document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;active=false;poly=null;render()});$('mode').onclick=()=>{active=!active;poly=null;if(active&&['study','question','blank'].includes(view)&&!exam().layers.length)newLayer(exam(),false);render()};$('answerSelect').onchange=()=>{answerId=$('answerSelect').value;render()};$('layerToggle').onclick=()=>$('layers').hidden=!$('layers').hidden;
-function renderLayers(){let box=$('layers');box.replaceChildren();if(!active)return;let targets=['answer','compare'].includes(view)?panes.map(p=>p.f):[currentFiles().find(f=>f.kind===view)||{kind:view}];for(let f of targets){let g=group(f),title=document.createElement('strong');title.textContent=(f.kind==='answer'?f.academy+' · 주안점':'회독')+' '+g.layers.length+'/10';box.append(title);for(let l of [...g.layers].reverse()){let row=document.createElement('div');row.className='row';let eye=document.createElement('input');eye.type='checkbox';eye.checked=l.visible;eye.title='표시';eye.onchange=()=>{l.visible=eye.checked;save();redraw()};let b=document.createElement('button');b.textContent=l.name;b.className=g.selected===l.id?'on':'';b.onclick=()=>{g.selected=l.id;l.visible=true;save();renderLayers();redraw()};let lock=document.createElement('button');lock.textContent=l.locked?'🔒':'🔓';lock.onclick=()=>{l.locked=!l.locked;save();renderLayers()};row.append(eye,b,lock);box.append(row);if(g.selected===l.id){let op=document.createElement('input');op.type='range';op.min=0;op.max=100;op.value=l.opacity;op.oninput=()=>{l.opacity=+op.value;redraw()};op.onchange=save;let rename=document.createElement('button');rename.textContent='이름';rename.onclick=()=>{let n=prompt('레이어 이름',l.name);if(n){l.name=n;save();renderLayers()}};let clear=document.createElement('button');clear.textContent='현재 용지 지우기';clear.onclick=()=>{if(confirm('현재 용지의 이 레이어 필기만 삭제할까요?')){for(let k of Object.keys(l.data))if(k.startsWith((f.kind==='answer'?f.id:f.kind)+':'))delete l.data[k];save();redraw()}};box.append(op,rename,clear);if(f.kind!=='answer'){let note=document.createElement('textarea');note.placeholder='놓친 사항 / 회독 메모';note.value=l.note||'';note.oninput=()=>{l.note=note.value;save()};box.append(note)}}}let add=document.createElement('button');add.textContent='+ '+(f.kind==='answer'?'주안점':'새 회독');add.disabled=g.layers.length>=10;add.onclick=()=>{newLayer(g,f.kind==='answer');list()};box.append(add,document.createElement('hr'))}}
-function svgEl(n,a={}){let e=document.createElementNS('http://www.w3.org/2000/svg',n);for(let [k,v] of Object.entries(a))e.setAttribute(k,v);return e}function drawStroke(s){let a={stroke:s.color,'stroke-width':s.width,'stroke-linecap':'round','stroke-linejoin':'round',opacity:s.alpha,fill:'none'},p=s.points||[],x=p[0],y=p.at(-1);if(!x)return svgEl('g');if(s.type==='text'){let e=svgEl('text',{x:x[0],y:x[1],fill:s.color,'font-size':Math.max(10,s.width*6)});e.textContent=s.text;return e}if(s.type==='rect')return svgEl('rect',{...a,x:Math.min(x[0],y[0]),y:Math.min(x[1],y[1]),width:Math.abs(x[0]-y[0]),height:Math.abs(x[1]-y[1])});if(s.type==='ellipse')return svgEl('ellipse',{...a,cx:(x[0]+y[0])/2,cy:(x[1]+y[1])/2,rx:Math.abs(x[0]-y[0])/2,ry:Math.abs(x[1]-y[1])/2});if(s.type==='poly')return svgEl('polygon',{...a,fill:s.color,points:p.map(v=>v.join(',')).join(' ')});let d='M'+p.map(v=>v.join(',')).join(' L');if(p.length===1)d+=' l0.01,0';if(s.type==='arrow'){let t=Math.atan2(y[1]-x[1],y[0]-x[0]),r=10;d+=` M${y[0]-r*Math.cos(t-.5)},${y[1]-r*Math.sin(t-.5)} L${y.join(',')} L${y[0]-r*Math.cos(t+.5)},${y[1]-r*Math.sin(t+.5)}`}return svgEl('path',{...a,d})}
-function paint(p){let s=p.svg;s.replaceChildren();if(active&&['blank','question'].includes(p.f.kind)&&$('grid').checked){let gap=+$('spacing').value*72/25.4;for(let x=0,i=0;x<p.w;x+=gap,i++)s.append(svgEl('line',{x1:x,y1:0,x2:x,y2:p.h,stroke:$('gridColor').value,'stroke-width':i%5===0?.65:.35,opacity:+$('gridAlpha').value/100}));for(let y=0,i=0;y<p.h;y+=gap,i++)s.append(svgEl('line',{x1:0,y1:y,x2:p.w,y2:y,stroke:$('gridColor').value,'stroke-width':i%5===0?.65:.35,opacity:+$('gridAlpha').value/100}))}if(!active)return;let g=group(p.f);for(let l of g.layers.filter(l=>l.visible)){let el=svgEl('g',{opacity:l.opacity/100});for(let st of layerData(l,p.f,p.page))el.append(drawStroke(st));s.append(el)}if(p.temp)s.append(drawStroke(p.temp));if(poly?.p===p)s.append(drawStroke(poly.s))}function redraw(){for(let p of panes.flatMap(x=>x.pages))paint(p)}function record(arr){undo.push({arr,before:structuredClone(arr)});redo=[]}function history(from,to){let a=from.pop();if(!a)return;to.push({arr:a.arr,before:structuredClone(a.arr)});a.arr.splice(0,a.arr.length,...a.before);save();redraw()}$('undo').onclick=()=>history(undo,redo);$('redo').onclick=()=>history(redo,undo);
-function bind(p){let svg=p.svg,stroke=null,arr=null;function point(e){let r=svg.getBoundingClientRect(),x=(e.clientX-r.left)*p.w/r.width,y=(e.clientY-r.top)*p.h/r.height;if(['blank','question'].includes(p.f.kind)&&$('snap').checked){let g=+$('spacing').value*72/25.4;x=Math.round(x/g)*g;y=Math.round(y/g)*g}return [x,y]}svg.onpointerdown=e=>{if(!active||e.pointerType==='touch'||e.button!==0)return;let g=group(p.f);if(!g.layers.length)newLayer(g,p.f.kind==='answer');let l=g.layers.find(x=>x.id===g.selected);if(!l||l.locked||!l.visible){$('status').textContent='편집 가능한 레이어 선택';return}e.preventDefault();e.stopPropagation();let pt=point(e),type=$('tool').value;arr=layerData(l,p.f,p.page);let st={type,color:$('color').value,width:+$('width').value*72/25.4,alpha:+$('alpha').value/100,points:[pt]};if(type==='high'){st.width*=5;st.alpha*=.35}if(type==='poly'){if(poly&&poly.p===p)poly.s.points.push(pt);else poly={p,s:{...st,alpha:st.alpha*.35},arr};paint(p);return}if(type==='text'){let t=prompt('메모');if(t){record(arr);arr.push({...st,text:t});save();redraw()}return}if(type==='erase'){let idx=arr.findLastIndex(s=>{let pts=s.points||[];return pts.some((v,i)=>{let u=pts[i-1]||v,dx=v[0]-u[0],dy=v[1]-u[1],t=Math.max(0,Math.min(1,((pt[0]-u[0])*dx+(pt[1]-u[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(pt[0]-u[0]-t*dx,pt[1]-u[1]-t*dy)<Math.max(8,s.width)})});if(idx>=0){record(arr);arr.splice(idx,1);save();redraw()}return}stroke=st;p.temp=st;svg.setPointerCapture(e.pointerId);paint(p)};svg.onpointermove=e=>{if(!stroke)return;let pt=point(e),a=stroke.points[0];if($('ortho').checked&&['line','arrow','pen','high'].includes(stroke.type)){if(Math.abs(pt[0]-a[0])>Math.abs(pt[1]-a[1]))pt[1]=a[1];else pt[0]=a[0]}if(['line','rect','ellipse','arrow'].includes(stroke.type)||$('ortho').checked&&['pen','high'].includes(stroke.type))stroke.points=[a,pt];else stroke.points.push(pt);paint(p)};let end=()=>{if(!stroke)return;record(arr);arr.push(stroke);stroke=null;p.temp=null;save();redraw()};svg.onpointerup=end;svg.onpointercancel=end}
-$('finishPoly').onclick=()=>{if(poly&&poly.s.points.length>=3){record(poly.arr);poly.arr.push(poly.s);poly=null;save();redraw()}};for(let id of ['grid','spacing','gridColor','gridAlpha'])$(id).onchange=redraw;$('width').oninput=()=>$('widthText').textContent=$('width').value+'mm';for(let c of ['#202020','#d83c48','#2869c7','#23875b','#e8a82c']){let b=document.createElement('button');b.style.cssText=`background:${c};width:25px;height:25px;padding:0;margin:2px`;b.title=c;b.onclick=()=>$('color').value=c;$('swatches').append(b)}
-function resize(){for(let pane of panes)for(let p of pane.pages){let scale=Math.max(.05,(pane.el.clientWidth-28)/p.w)*($('sync').checked?zoom:(pane.zoom||1));p.sheet.style.width=p.w*scale+'px';p.sheet.style.height=p.h*scale+'px'}$('zoom').textContent=Math.round(zoom*100)+'%'}let focused=null;function zoomTo(z){if(['compare','study'].includes(view)&&!$('sync').checked&&focused){focused.zoom=Math.max(.25,Math.min(8,z));resize();return}zoom=Math.max(.25,Math.min(8,z));resize()}$('plus').onclick=()=>zoomTo(($('sync').checked?zoom:(focused?.zoom||1))*1.25);$('minus').onclick=()=>zoomTo(($('sync').checked?zoom:(focused?.zoom||1))/1.25);$('fit').onclick=()=>zoomTo(1);window.addEventListener('resize',resize);function gestures(el){let touches=new Map(),last=null;el.addEventListener('pointerdown',e=>{if(e.pointerType!=='touch')return;touches.set(e.pointerId,[e.clientX,e.clientY]);el.setPointerCapture(e.pointerId);last=null});el.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;let old=touches.get(e.pointerId);touches.set(e.pointerId,[e.clientX,e.clientY]);if(touches.size===1){el.scrollLeft-=e.clientX-old[0];el.scrollTop-=e.clientY-old[1]}else{let [a,b]=[...touches.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(last)zoomTo(($('sync').checked?zoom:(focused?.zoom||1))*d/last);last=d}});for(let ev of ['pointerup','pointercancel'])el.addEventListener(ev,e=>{touches.delete(e.pointerId);last=null});el.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();zoomTo(($('sync').checked?zoom:(focused?.zoom||1))*(e.deltaY<0?1.1:.9))}},{passive:false})}
-async function loadPane(f,token,slot=-1,onlyPage=0){let el=document.createElement('div');el.className='pane';let label=document.createElement('div');label.className='label';label.textContent=f.name;el.append(label);$('viewer').append(el);let pane={el,f,pages:[]};panes.push(pane);el.addEventListener('pointerdown',()=>focused=pane,true);el.addEventListener('wheel',()=>focused=pane,true);el.addEventListener('scroll',()=>{if(view!=='compare'||!$('sync').checked||focused!==pane)return;for(let other of panes)if(other!==pane){other.el.scrollTop=el.scrollTop/Math.max(1,el.scrollHeight-el.clientHeight)*Math.max(0,other.el.scrollHeight-other.el.clientHeight);other.el.scrollLeft=el.scrollLeft/Math.max(1,el.scrollWidth-el.clientWidth)*Math.max(0,other.el.scrollWidth-other.el.clientWidth)}});if(view==='study')studyControls(label,slot,f,onlyPage);else if(slot>=0)slotControls(label,slot,f);gestures(el);try{let doc,im;if(/\.pdf$/i.test(f.name)){if(!pdfjs)throw Error('PDF 엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요.');doc=await pdfjs.getDocument({data:await f.blob.arrayBuffer()}).promise}else{im=new Image();let url=URL.createObjectURL(new Blob([await f.blob.arrayBuffer()],{type:f.type||f.blob.type}));im.src=url;await im.decode();URL.revokeObjectURL(url)}if(onlyPage>(doc?.numPages||1)){let msg=document.createElement("p");msg.textContent="해당 페이지가 없습니다. 다른 페이지를 선택하세요.";el.append(msg);return}for(let i=1;i<=(doc?.numPages||1);i++){if(token!==generation)return;if(onlyPage&&i!==onlyPage)continue;let pg=doc?await doc.getPage(i):null,v=pg?pg.getViewport({scale:1}):{width:im.naturalWidth,height:im.naturalHeight};let sheet=document.createElement('div');sheet.className='sheet';let canvas=document.createElement('canvas'),svg=svgEl('svg',{viewBox:`0 0 ${v.width} ${v.height}`});sheet.append(canvas,svg);el.append(sheet);let p={f,page:i,w:v.width,h:v.height,sheet,svg};pane.pages.push(p);bind(p);resize();paint(p);let scale=Math.min(3,3000/Math.max(v.width,v.height));canvas.width=Math.ceil(v.width*scale);canvas.height=Math.ceil(v.height*scale);if(pg)await pg.render({canvasContext:canvas.getContext('2d'),viewport:pg.getViewport({scale})}).promise;else canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height)}}catch(e){label.textContent+=' — '+e.message}}
-function studyControls(label,i,f,page){let sel=document.createElement('select');sel.add(new Option('자료 선택',''));for(let a of currentFiles().filter(x=>['question','blank','answer'].includes(x.kind)))sel.add(new Option(({question:'문제지',blank:'답안지',answer:'모범답안'}[a.kind])+' · '+a.name,a.id));sel.value=f?.id||'';sel.onchange=()=>{studySlots[key][i]={id:sel.value,page:1};render()};label.replaceChildren(sel);for(let n=1;n<=6;n++){let b=document.createElement('button');b.textContent=n;b.className=n===page?'on':'';b.onclick=()=>{studySlots[key][i].page=n;render()};label.append(b)}let b=document.createElement('button');b.textContent=solo<0?'확대':'복귀';b.onclick=()=>{solo=solo<0?i:-1;render()};label.append(b)}function slotControls(label,i,f){let academy=['한솔','대한건축','카이스','기타'][i];let sel=document.createElement('select');sel.add(new Option('답안 선택 / '+academy,''));for(let a of currentFiles().filter(x=>x.kind==='answer'))sel.add(new Option(a.academy+' · '+a.name,a.id));sel.value=f?.id||'';sel.onchange=()=>{slots[key+'|'+i]=sel.value;render()};let b=document.createElement('button');b.textContent='+ 답안 추가';b.onclick=()=>addHere(academy);label.append(sel,b)}$('split').onchange=render;$('sync').onchange=()=>{focused=null;resize()};async function render(){let token=++generation;panes=[];focused=null;poly=null;$('viewer').replaceChildren();$('viewer').className=view==='compare'?'compare '+({'1':'one','2':'two','4':''}[$('split').value]):'';$('split').hidden=view!=='compare';$('syncLabel').hidden=!['compare','study'].includes(view);if(view==='inventory'){$('tools').hidden=true;$('layers').hidden=true;$('mode').disabled=true;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));inventory();return}$('mode').textContent=(['answer','compare'].includes(view)?'주안점':'학습')+(active?' ON':' OFF');$('mode').className=active?'on':'';$('mode').disabled=!key||view==='analysis';$('tools').hidden=!active;$('layers').hidden=!active;document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('on',b.dataset.view===view));let fs=currentFiles(),answers=fs.filter(f=>f.kind==='answer').sort((a,b)=>(a.academy==='한솔'?0:1)-(b.academy==='한솔'?0:1)||a.name.localeCompare(b.name));$('answerSelect').hidden=view!=='answer';$('answerSelect').replaceChildren(...answers.map(f=>new Option(f.academy+' · '+f.name,f.id)));if(!answers.some(f=>f.id===answerId))answerId=answers[0]?.id||'';$('answerSelect').value=answerId;if(view==='analysis'&&key){let d=document.createElement('div');d.style.cssText='padding:20px;width:100%';d.innerHTML='<h2>기출 분석</h2><p>직접 작성하는 분석 메모 (자동 분석 자료 미포함)</p>';let t=document.createElement('textarea');t.value=exam().analysis;t.oninput=()=>{exam().analysis=t.value;save()};d.append(t);$('viewer').append(d);return}if(view==='study'){ $('sync').checked=false; $('list').hidden=true; $('layers').hidden=true; let fs2=fs.filter(f=>['question','blank','answer'].includes(f.kind)); let q=fs2.find(f=>f.kind==='question'); let b=fs2.find(f=>f.kind==='blank'); let pair=studySlots[key]??=[{id:q?.id,page:1},{id:q?.id||b?.id,page:q?2:1}]; let jobs=[]; for(let i=0;i<2;i++){if(solo>=0&&solo!==i)continue;let v=pair[i],f=fs2.find(x=>x.id===v.id);if(f)jobs.push(loadPane(f,token,i,v.page));else{let el=document.createElement('div');el.className='pane';let label=document.createElement('div');label.className='label';studyControls(label,i,null,1);el.append(label);$('viewer').append(el)}} if(solo<0&&$('viewer').children.length===2){let a=$('viewer').children[0],b=$('viewer').children[1];a.style.flex=studyRatio;b.style.flex=100-studyRatio;let divider=document.createElement('input');divider.type='range';divider.min=20;divider.max=80;divider.value=studyRatio;divider.title='분할 비율';divider.className='divider';divider.oninput=()=>{studyRatio=+divider.value;a.style.flex=studyRatio;b.style.flex=100-studyRatio;resize()};$('viewer').insertBefore(divider,b)}await Promise.all(jobs);if(token===generation){renderLayers();resize()}return}if(view==='compare'){let jobs=[];for(let i=0;i<+$('split').value;i++){let a=['한솔','대한건축','카이스','기타'][i],id=slots[key+'|'+i],f=id===undefined?answers.find(x=>x.academy===a):answers.find(x=>x.id===id);if(f)jobs.push(loadPane(f,token,i));else{let el=document.createElement('div');el.className='pane';let label=document.createElement('div');label.className='label';label.textContent=a+' · 미등록';slotControls(label,i,null);el.append(label);$('viewer').append(el)}}await Promise.all(jobs);if(token===generation){renderLayers();resize()}return}let targets=view==='answer' ?answers.filter(f=>f.id===answerId):view==='compare'?[...new Set(answers.map(f=>f.academy))].map(a=>answers.find(f=>f.academy===a)):fs.filter(f=>f.kind===view).slice(0,1);if(!targets.length){let d=document.createElement('div');d.id='empty';d.textContent='해당 자료가 없습니다. 자료 추가 또는 분류를 확인하세요.';if(['question','blank'].includes(view)){let b=document.createElement('button');b.textContent='자료 추가';b.onclick=()=>addHere('한솔',view);d.append(document.createElement('br'),b)}$('viewer').append(d)}await Promise.all(targets.map(f=>loadPane(f,token)));if(token!==generation)return;renderLayers();resize()}
-$('backup').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}));a.download='architect-study-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};$('restore').onclick=()=>$('restoreFile').click();$('restoreFile').onchange=async e=>{try{let s=JSON.parse(await e.target.files[0].text());if(!s.exams||!s.notes||!s.prefs)throw Error('잘못된 백업');if(confirm('현재 학습 데이터를 백업 내용으로 교체할까요?')){state=s;undo=[];redo=[];await save();refresh()}}catch(e){alert(e.message)}};key=state.prefs.last||'';refresh();$('sync').checked=false;
-const engine=['https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.mjs','https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.mjs'];
-let registration; if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').then(r=>registration=r).catch(e=>$('status').textContent=e.message);
-$('offline').onclick=async()=>{try{if(!registration)throw Error('HTTPS에서 설치 후 다시 시도하세요');await navigator.serviceWorker.ready;let c=await caches.open('archive-local-v1');for(let u of ['./','./index.html','./manifest.json',...engine]){let r=await fetch(u);if(!r.ok)throw Error(u);await c.put(u,r)}if(navigator.storage?.persist)await navigator.storage.persist();$('status').textContent='오프라인 준비 완료';alert('오프라인 준비 완료. 비행기 모드에서 앱을 다시 열어 PDF와 필기를 확인하세요.')}catch(e){alert(e.message)}};
-let transfer=document.createElement('input');transfer.type='file';transfer.accept='.aarchive';transfer.hidden=true;document.body.append(transfer);let imp=document.createElement('button');imp.textContent='v3 전체 가져오기';$('restore').after(imp);imp.onclick=()=>transfer.click();
-transfer.onchange=async()=>{let f=transfer.files[0];if(!f)return;try{let pos=0;async function take(n){if(pos+n>f.size)throw Error('백업 파일 손상');let x=f.slice(pos,pos+n);pos+=n;return x}if(await (await take(8)).text()!=='AARCH01\n')throw Error('지원하지 않는 백업');async function json(){let n=new DataView(await (await take(4)).arrayBuffer()).getUint32(0);if(n>100000000)throw Error('메타데이터 오류');return JSON.parse(await (await take(n)).text())}let h=await json();if(!Number.isInteger(h.count)||h.count<0||!h.state?.exams||!h.state?.notes||!h.state?.prefs)throw Error('백업 형식 오류');if(!confirm(h.count+'개 자료를 가져오고 학습 기록을 교체할까요? 기존 필기는 먼저 백업하세요.'))return;for(let i=0;i<h.count;i++){let m=await json();if(!m.id||!Number.isSafeInteger(m.size)||m.size<0)throw Error('자료 형식 오류');let blob=(await take(m.size)).slice(0,m.size,m.type||(/pdf$/i.test(m.name)?'application/pdf':'image/jpeg'));await req('files','readwrite',s=>s.put({...m,blob}));$('status').textContent=`가져오는 중 ${i+1}/${h.count}`}if(pos!==f.size)throw Error('백업 길이 오류');files=await req('files','readonly',s=>s.getAll());state=h.state;await save();key=state.prefs.last||'';refresh();alert('가져오기 완료: '+h.count+'개')}catch(e){alert('가져오기 중단: '+e.message+' / 이미 저장된 자료는 유지됩니다.')}finally{transfer.value=''}};
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font: 14px system-ui;
+  color: #27313a;
+  background: #edf0f2;
+}
+button,
+select,
+input {
+  font: inherit;
+}
+button,
+select {
+  background: white;
+  border: 1px solid #d5dbe0;
+  border-radius: 7px;
+  padding: 9px;
+  cursor: pointer;
+}
+button.on {
+  background: #263d50;
+  color: white;
+}
+button:disabled {
+  opacity: 0.4;
+}
+header,
+nav,
+#tools {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px;
+  background: white;
+  border-bottom: 1px solid #ddd;
+}
+header strong {
+  font-size: 18px;
+  letter-spacing: 2px;
+}
+#status {
+  margin-left: auto;
+  color: #53715e;
+}
+main {
+  display: flex;
+  height: calc(100dvh - 130px);
+  min-height: 300px;
+}
+aside {
+  width: 230px;
+  overflow: auto;
+  background: white;
+  padding: 10px;
+  border-right: 1px solid #ddd;
+}
+#layers {
+  width: 220px;
+  border-left: 1px solid #ddd;
+}
+#viewer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  overflow: hidden;
+  gap: 5px;
+}
+.pane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  position: relative;
+  touch-action: none;
+  background: #dce1e5;
+}
+.sheet {
+  position: relative;
+  margin: 12px auto;
+  background: white;
+  box-shadow: 0 2px 8px #0002;
+  transform-origin: top left;
+}
+.sheet canvas,
+.sheet svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.sheet svg {
+  touch-action: none;
+}
+.label {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  padding: 8px;
+  z-index: 2;
+}
+.row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 5px 0;
+}
+.row button {
+  flex: 1;
+  text-align: left;
+}
+.muted {
+  color: #667580;
+  font-size: 12px;
+}
+#tools[hidden],
+aside[hidden] {
+  display: none;
+}
+#empty {
+  margin: auto;
+  text-align: center;
+  padding: 20px;
+}
+textarea {
+  width: 100%;
+  min-height: 75px;
+}
+input[type="range"] {
+  width: 85px;
+}
+@media (max-width: 800px) {
+  aside {
+    width: 155px;
+  }
+  #layers {
+    width: 165px;
+  }
+  header strong {
+    font-size: 14px;
+  }
+  main {
+    height: calc(100dvh - 180px);
+  }
+}
+#viewer.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+#viewer.compare.one {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+}
+#viewer.compare.two {
+  grid-template-rows: 1fr;
+}
+.pane {
+  min-height: 0;
+}
+.inventory {
+  overflow: auto;
+  width: 100%;
+  padding: 16px;
+  background: white;
+}
+.inventory table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.inventory td,
+.inventory th {
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+.missing {
+  color: #b45309;
+}
+.divider {
+  writing-mode: vertical-lr;
+  width: 22px;
+  align-self: center;
+  height: 100px;
+  flex: none;
+}
+.label button {
+  padding: 5px 8px;
+}
+.label select {
+  max-width: 100%;
+  width: 100%;
+}
+main {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+body {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+header,
+nav,
+#tools {
+  flex-shrink: 0;
+}
+.sheet {
+  margin: 12px 14px;
+}
+@media (max-width: 900px) {
+  #layers {
+    position: absolute;
+    right: 0;
+    top: 150px;
+    bottom: 0;
+    z-index: 5;
+    box-shadow: 0 0 12px #0003;
+  }
+  .inventory {
+    padding: 8px;
+  }
+}
+body {
+  color: #193544;
+  background: #e2e9ed;
+  font: 14px system-ui;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+}
+header,
+nav,
+#tools {
+  padding: 7px 12px;
+  gap: 6px;
+}
+header {
+  background: #153746;
+  color: white;
+}
+header strong {
+  font-size: 14px;
+  letter-spacing: 1.5px;
+}
+small,
+#status {
+  color: #9de7cd;
+  letter-spacing: 0;
+}
+#status {
+  font-size: 12px;
+}
+button,
+select {
+  padding: 7px;
+  color: #193544;
+  min-height: 34px;
+  border-color: #cedadd;
+}
+header button {
+  background: #254958;
+  color: white;
+  border-color: #42606d;
+  font-size: 13px;
+}
+#primary,
+button.on {
+  background: #087767;
+  color: white;
+  border-color: #087767;
+}
+#primary {
+  background: #a5ecd4;
+  color: #123735;
+  font-weight: bold;
+}
+#tools {
+  background: #f6faf9;
+  font-size: 13px;
+}
+input[type="range"] {
+  width: 70px;
+  accent-color: #087767;
+}
+input {
+  accent-color: #087767;
+}
+#empty {
+  line-height: 2;
+  color: #415765;
+}
+#answerSelect {
+  max-width: 260px;
+}
+.label {
+  overflow-wrap: anywhere;
+  left: 0;
+  max-width: 100%;
+  font-size: 12px;
+  box-shadow: 0 1px 4px #0001;
+}
+.pane {
+  overscroll-behavior: contain;
+}
+.pane:focus-within {
+  box-shadow: inset 0 0 0 2px #087767;
+}
+.sheet {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.inventory td {
+  overflow-wrap: anywhere;
+}
+.inventory th {
+  background: #eff5f5;
+  position: sticky;
+  top: 0;
+}
+.inventory summary {
+  cursor: pointer;
+  color: #087767;
+}
+.inventory h2 {
+  font-size: 19px;
+}
+.divider[type="range"] {
+  width: 22px;
+  height: 130px;
+  direction: rtl;
+}
+dialog {
+  border: 0;
+  border-radius: 18px;
+  width: min(520px, 92vw);
+  box-shadow: 0 18px 80px #00172542;
+  padding: 26px;
+  color: #173843;
+}
+dialog::backdrop {
+  background: #11273880;
+}
+progress {
+  width: 100%;
+  accent-color: #087767;
+}
+#detail {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+#stage {
+  font-size: 18px;
+}
+#stop {
+  float: right;
+  padding: 8px 24px;
+}
+#list[hidden],
+[hidden] {
+  display: none !important;
+}
+#layers {
+  width: 196px;
+}
+textarea {
+  font: inherit;
+  border: 1px solid #ccd6d8;
+  padding: 8px;
+}
+#analysis {
+  overflow: auto;
+}
+button:active {
+  transform: translateY(1px);
+}
+@media (max-width: 1100px) {
+  header,
+  nav,
+  #tools {
+    gap: 4px;
+    padding: 5px 8px;
+  }
+  button,
+  select {
+    padding: 5px;
+    font-size: 13px;
+  }
+}
+</style><header><strong>ARCHITECT ARCHIVE <small>2.0</small></strong><button id="import">자료 추가</button><input id="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.gif" hidden><button id="folder">폴더 추가</button><input id="folders" type="file" webkitdirectory multiple hidden><button data-view="inventory">자료 관리</button><button id="offline">오프라인 준비</button><button id="backup">필기 백업</button><button id="restore">필기 복원</button><input id="restoreFile" type="file" accept=".json" hidden><button id="whole">전체 백업</button><button id="other" hidden>다른 필기</button><button id="logs">진단 기록</button><span id="status">불러오는 중</span></header><nav><button id="side">목록</button><select id="year"></select><select id="round"></select><select id="exam"></select><button data-view="study">자유 2분할</button><button data-view="question">문제지</button><button data-view="blank">답안작성지</button><button data-view="answer">답 보기</button><button data-view="compare">답안 비교</button><button id="mode">학습</button><button data-view="analysis">기출 분석</button><select id="answerSelect" hidden></select><button id="swap" hidden>좌우 교환</button><button id="minus">−</button><span id="zoom">100%</span><button id="plus">＋</button><button id="fit">맞춤</button><select id="split" hidden><option>4</option><option>2</option><option>1</option></select><label id="syncLabel" hidden><input id="sync" type="checkbox" checked>동기화</label></nav><div id="tools" hidden><select id="tool"><option value="pen">펜</option><option value="high">형광펜</option><option value="erase">획 지우개</option><option value="line">직선</option><option value="rect">사각형</option><option value="ellipse">원</option><option value="arrow">화살표</option><option value="poly">다각형 채우기</option><option value="text">텍스트</option></select><input id="color" type="color" value="#d83c48"><span id="swatches"></span><label>굵기 <input id="width" type="range" min="0.1" max="5" step="0.1" value="0.5"><span id="widthText">0.5mm</span></label><label>투명도 <input id="alpha" type="range" min="5" max="100" value="100"></label><button id="undo">↶</button><button id="redo">↷</button><button id="finishPoly">다각형 완료</button><label><input id="ortho" type="checkbox">직교 · 펜/형광펜/직선/화살표</label><label><input id="grid" type="checkbox" checked>모눈</label><select id="spacing"><option>1</option><option>2</option><option selected>5</option><option>10</option></select><label>모눈색 <input id="gridColor" type="color" value="#8396a5"></label><label>농도 <input id="gridAlpha" type="range" min="5" max="80" value="32"></label><label><input id="snap" type="checkbox">스냅</label><button id="layerToggle">레이어</button></div><main><aside id="list" hidden></aside><div id="viewer"><div id="empty">기존 기출 PDF를 추가하세요.<br><small>PC는 폴더 추가, iPad는 파일 앱에서 여러 파일 선택</small></div></div><aside id="layers" hidden></aside></main><dialog id="progressBox"><strong id="stage"></strong><p><progress id="bar"></progress></p><div id="detail"></div><button id="stop"></button></dialog><script>
+window.addEventListener("error", (e) => {
+  if (e.message)
+    document.getElementById("status").textContent = "오류 · " + e.message;
+});
+window.onunhandledrejection = (e) =>
+  (document.getElementById("status").textContent =
+    "오류 · " + (e.reason?.message || e.reason));
+</script><script type="module">
+const $ = (id) => document.getElementById(id),
+  db = await new Promise((res, rej) => {
+    let r = indexedDB.open("architect-archive-ipad-v1", 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore("files", { keyPath: "id" });
+      r.result.createObjectStore("state");
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+function req(store, mode, fn) {
+  return new Promise((res, rej) => {
+    let t = db.transaction(store, mode),
+      r = fn(t.objectStore(store));
+    t.oncomplete = () => res(r.result);
+    t.onerror = () => rej(t.error);
+    t.onabort = () => rej(t.error);
+  });
+}
+function metadata(item) {
+  let { blob, ...m } = item;
+  if (
+    typeof m.academy === "string" &&
+    /^(kais|카이스)$/i.test(m.academy.replace(/\s/g, ""))
+  )
+    m.academy = "카이스";
+  return { ...m, size: blob?.size ?? m.size ?? 0 };
+}
+function readCatalog() {
+  return new Promise((resolve, reject) => {
+    let rows = [],
+      t = db.transaction("files", "readonly"),
+      r = t.objectStore("files").openCursor();
+    r.onsuccess = () => {
+      let c = r.result;
+      if (c) {
+        rows.push(metadata(c.value));
+        c.continue();
+      }
+    };
+    t.oncomplete = () => resolve(rows);
+    t.onerror = t.onabort = () => reject(t.error || Error("목록 읽기 실패"));
+  });
+}
+let state = (await req("state", "readonly", (s) => s.get("main"))) || {
+  exams: {},
+  notes: {},
+  prefs: {},
+};
+let files = [],
+  queue = Promise.resolve();
+try {
+  files = await bounded(readCatalog());
+} catch (e) {
+  alert(
+    "목록을 읽지 못했어요. 필기 백업 후 기존 앱을 다시 열어 주세요. " +
+      e.message,
+  );
+}
+let pdfjs;
+const engineReady = import("./pdf.js")
+  .then((mod) => {
+    pdfjs = mod;
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL(
+      "./pdf.worker.js",
+      location.href,
+    ).href;
+  })
+  .catch(() => {
+    $("status").textContent = "PDF 엔진 연결 실패";
+  });
+let studySlots = {},
+  studyRatio = 50,
+  solo = -1;
+let key = "",
+  view = "question",
+  active = false,
+  zoom = 1,
+  answerId = "",
+  generation = 0,
+  undo = [],
+  redo = [],
+  panes = [],
+  poly = null;
+const subjects = [
+  "대지분석및주차계획",
+  "대지분석및대지주차",
+  "대지및주차계획",
+  "단면설계및설비계획",
+  "배치계획",
+  "대지분석",
+  "대지주차",
+  "평면설계",
+  "단면설계",
+  "구조계획",
+  "계단설계",
+  "설비계획",
+  "분석조닝",
+  "대지계획",
+  "주차계획",
+  "단면설비",
+  "건축설계1",
+  "건축설계2",
+];
+function classify(f) {
+  let n = f.name
+      .normalize("NFC")
+      .replace(/#U([0-9a-f]{4})/gi, (_, x) =>
+        String.fromCharCode(parseInt(x, 16)),
+      ),
+    p = (f.webkitRelativePath || n).replace(/#U([0-9a-f]{4})/gi, (_, x) =>
+      String.fromCharCode(parseInt(x, 16)),
+    ),
+    m = n.match(/(20\d\d)(?:년)?(?:[_ -]*(?:제)?([12])\s*(?:회|차))?/);
+  let clean = (x) => x.replace(/[\s·ㆍ_-]/g, "");
+  let sub =
+    subjects.find((x) => clean(n).includes(x)) ||
+    subjects.find((x) => clean(p).includes(x)) ||
+    "미분류";
+  if (["대지분석및대지주차", "대지및주차계획"].includes(sub))
+    sub = "대지분석및주차계획";
+  if (sub === "단면설비") sub = "단면설계및설비계획";
+  let academy =
+    ["대한건축", "카이스", "KAIS", "한솔"].find((a) =>
+      p.toLowerCase().includes(a.toLowerCase()),
+    ) || "한솔";
+  if (academy === "KAIS") academy = "카이스";
+  n = n.normalize("NFC").replace(/\s/g, "");
+  let kind = /모범답안|모범대안/.test(n)
+    ? "answer"
+    : /답안작성|작성용지|답안용지|답안지/.test(n)
+      ? "blank"
+      : /모범답안|모범대안|\d안|대한건축|카이스|KAIS/i.test(n)
+        ? "answer"
+        : /문제지문|문제지|지문/.test(n)
+          ? "question"
+          : /답안작성|작성용지|답안용지|답안지/.test(p)
+            ? "blank"
+            : /모범답안|모범대안/.test(p) || academy !== "한솔"
+              ? "answer"
+              : /문제지문|문제지|지문/.test(p)
+                ? "question"
+                : "unknown";
+  return {
+    key: m ? `${m[1]}_${m[2] || "1"}회_${sub}` : "미분류",
+    kind,
+    academy,
+  };
+}
+let revision = 0;
+function save() {
+  let rev = ++revision,
+    snapshot = structuredClone(state);
+  $("status").textContent = "저장 중…";
+  queue = queue
+    .catch(() => {})
+    .then(async () => {
+      await req("state", "readwrite", (s) => s.put(snapshot, "main"));
+      if (rev === revision) $("status").textContent = "✓ 기기 저장 완료";
+    });
+  queue.catch((e) => {
+    $("status").textContent = "저장 실패 · 필기 백업 필요";
+    alert("저장 실패 · " + (e?.message || e));
+  });
+  return queue;
+}
+function exam() {
+  return (state.exams[key] ??= { layers: [], selected: null, analysis: "" });
+}
+function group(f) {
+  return f.kind === "answer"
+    ? (state.notes[f.id] ??= { layers: [], selected: null })
+    : exam();
+}
+function linked(f) {
+  return state.prefs.blankLinks?.[f.id] || [];
+}
+function asPages(f) {
+  return f.kind === "question" && linked(f).length
+    ? [
+        f,
+        {
+          ...f,
+          id: "blankPages:" + f.id,
+          sourceId: f.id,
+          kind: "blank",
+          name: "합본 " + linked(f).join(",") + "쪽 · " + f.name,
+        },
+      ]
+    : [f];
+}
+function currentFiles() {
+  return files.filter((f) => f.key === key).flatMap(asPages);
+}
+function linkPages(f) {
+  let p = prompt(
+    "합본 중 답안작성지 쪽 번호를 쉼표로 구분해 입력하세요. 예) 3,4 · 빈칸으로 확인하면 해제됩니다. 원본은 유지됩니다.",
+    linked(f).join(","),
+  );
+  if (p === null) return;
+  let pages = p.trim()
+    ? [...new Set(p.split(",").map(Number))].sort((a, b) => a - b)
+    : [];
+  if (!pages.every((n) => Number.isInteger(n) && n > 0))
+    return alert("쪽 번호를 확인하세요.");
+  (state.prefs.blankLinks ??= {})[f.id] = pages;
+  studySlots = {};
+  save();
+  render();
+}
+function pageKey(f, page) {
+  if (f.kind === "answer") return f.id + ":" + page;
+  let k = JSON.stringify([f.key, f.kind]);
+  state.prefs.first ??= {};
+  let first = (state.prefs.first[k] ??=
+    currentFiles().find((x) => x.kind === f.kind)?.id || f.id);
+  return (first === f.id ? f.kind : f.kind + "|" + f.id) + ":" + page;
+}
+function layerData(l, f, page) {
+  return ((l.data ??= {})[pageKey(f, page)] ??= []);
+}
+function newLayer(g, isAnswer) {
+  if (g.layers.length >= 10) return;
+  poly = null;
+  undo = [];
+  redo = [];
+  let used = new Set(g.layers.map((l) => l.number)),
+    n = 1;
+  while (used.has(n)) n++;
+  g.layers.forEach((l) => {
+    l.visible = false;
+    l.locked = true;
+  });
+  let l = {
+    id: crypto.randomUUID?.() || String(Date.now()),
+    number: n,
+    name: isAnswer ? "주안점 " + n : n + "회독",
+    visible: true,
+    locked: false,
+    opacity: 100,
+    data: {},
+    date: new Date().toISOString(),
+  };
+  g.layers.push(l);
+  g.selected = l.id;
+  save();
+  renderLayers();
+  redraw();
+}
+let forced = null,
+  slots = {},
+  inventoryFilter = "all",
+  inventorySearch = "";
+async function addFiles(input) {
+  if (busy) return;
+  busy = true;
+  let override = forced;
+  forced = null;
+  try {
+    for (let f of input.files) {
+      if (!/\.(pdf|png|jpe?g|gif)$/i.test(f.name)) continue;
+      let c = override || classify(f);
+      let id = c.key + "|" + c.kind + "|" + c.academy + "|" + f.name;
+      await storeDoc(
+        { ...c, id, name: f.name, path: f.webkitRelativePath || f.name },
+        f,
+        new AbortController(),
+        (s) => ($("status").textContent = s),
+      );
+    }
+    $("status").textContent = "자료 " + files.length + "개";
+  } finally {
+    busy = false;
+    input.value = "";
+    refresh();
+  }
+}
+$("import").onclick = () => {
+  forced = null;
+  $("files").click();
+};
+$("folder").onclick = () => {
+  forced = null;
+  $("folders").click();
+};
+$("files").onchange = (e) => addFiles(e.target).catch((e) => alert(e));
+$("folders").onchange = $("files").onchange;
+function addHere(academy, kind = "answer", k = key) {
+  forced = { key: k, kind, academy };
+  $("files").click();
+}
+async function editFile(f) {
+  let k = prompt("연도_회차_과목", f.key);
+  if (!k) return;
+  let kind = prompt(
+    "question=문제지, blank=답안작성지, answer=모범답안, unknown=미분류",
+    f.kind,
+  );
+  if (!["question", "blank", "answer", "unknown"].includes(kind)) return;
+  let academy = prompt("학원명", f.academy);
+  if (!academy) return;
+  let original = await req("files", "readonly", (s) => s.get(f.id));
+  if (!original) throw Error("원본 없음");
+  let item = { ...original, key: k, kind, academy };
+  await req("files", "readwrite", (s) => s.put(item));
+  Object.assign(f, metadata(item));
+  refresh();
+}
+function inventory() {
+  let d = document.createElement("div");
+  d.className = "inventory";
+  $("viewer").append(d);
+  let h = document.createElement("h2");
+  h.textContent = "자료 관리 · " + files.length + "개 등록";
+  d.append(h);
+  let note = document.createElement("p");
+  note.textContent =
+    "미등록은 학원 원본 제공 여부 미확인 상태입니다. 등록된 시험 과목을 기준으로 비교합니다.";
+  d.append(note);
+  let filter = document.createElement("select");
+  for (let [v, t] of [
+    ["all", "전체"],
+    ["missing", "미등록 포함"],
+    ["unknown", "미분류"],
+    ["files", "파일 목록"],
+  ])
+    filter.add(new Option(t, v));
+  filter.value = inventoryFilter;
+  filter.onchange = () => {
+    inventoryFilter = filter.value;
+    render();
+  };
+  let search = document.createElement("input");
+  search.placeholder = "연도 / 과목 / 파일명 검색";
+  search.value = inventorySearch;
+  search.onchange = () => {
+    inventorySearch = search.value;
+    render();
+  };
+  d.append(filter, search);
+  let exportBtn = document.createElement("button");
+  exportBtn.textContent = "목록 CSV";
+  exportBtn.onclick = () => {
+    let q = (x) => '"' + String(x ?? "").replaceAll('"', '""') + '"';
+    let csv = [
+      ["시험", "종류", "학원", "파일명", "경로"],
+      ...files.map((f) => [f.key, f.kind, f.academy, f.name, f.path]),
+    ]
+      .map((r) => r.map(q).join(","))
+      .join("\r\n");
+    let a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob(["\ufeff" + csv], { type: "text/csv" }),
+    );
+    a.download = "archive_inventory.csv";
+    a.click();
+  };
+  d.append(exportBtn);
+  let table = document.createElement("table");
+  d.append(table);
+  let row = (cells, head = false) => {
+    let r = table.insertRow();
+    for (let c of cells) {
+      let t = document.createElement(head ? "th" : "td");
+      if (c instanceof Node) t.append(c);
+      else t.textContent = c;
+      r.append(t);
+    }
+  };
+  let match = (x) => x.includes(inventorySearch);
+  if (["files", "unknown"].includes(inventoryFilter)) {
+    row(["시험", "종류", "학원", "파일명", "수정"], true);
+    for (let f of files.filter(
+      (f) =>
+        (inventoryFilter !== "unknown" ||
+          f.kind === "unknown" ||
+          f.key.includes("미분류")) &&
+        match(f.key + f.name + f.academy),
+    )) {
+      let b = document.createElement("button");
+      b.textContent = "분류 수정";
+      b.onclick = () => editFile(f);
+      let actions = document.createElement("div");
+      actions.append(b);
+      if (f.kind === "question" && /\.pdf$/i.test(f.name)) {
+        let link = document.createElement("button");
+        link.textContent = "작성지 연결 " + linked(f).join(",");
+        link.onclick = () => linkPages(f);
+        actions.append(link);
+      }
+      row([
+        f.key,
+        { question: "문제지", blank: "답안작성지", answer: "모범답안" }[
+          f.kind
+        ] || "미분류",
+        f.academy,
+        f.name,
+        actions,
+      ]);
+    }
+    return;
+  }
+  row(
+    ["시험", "문제지", "답안작성지", "한솔", "대한건축", "카이스", "기타"],
+    true,
+  );
+  for (let k of [...new Set(files.map((f) => f.key))]
+    .sort()
+    .reverse()
+    .filter(match)) {
+    let fs = files.filter((f) => f.key === k).flatMap(asPages),
+      groups = [
+        ["question", "한솔"],
+        ["blank", "한솔"],
+        ...["한솔", "대한건축", "카이스", "기타"].map((a) => ["answer", a]),
+      ],
+      counts = groups.map(([t, a]) =>
+        fs.filter(
+          (f) =>
+            f.kind === t &&
+            (t !== "answer" ||
+              (a === "기타"
+                ? !["한솔", "대한건축", "카이스"].includes(f.academy)
+                : f.academy === a)),
+        ),
+      );
+    if (
+      inventoryFilter === "missing" &&
+      counts.slice(0, 5).every((x) => x.length)
+    )
+      continue;
+    let b = document.createElement("button");
+    b.textContent = k;
+    b.onclick = () => choose(k);
+    row([
+      b,
+      ...counts.map((arr, i) => {
+        let box = document.createElement("div");
+        if (arr.length) {
+          let details = document.createElement("details"),
+            sum = document.createElement("summary");
+          sum.textContent = arr.length + "개";
+          details.append(sum);
+          for (let f of arr) {
+            let x = document.createElement("button");
+            x.textContent = f.name;
+            x.onclick = () =>
+              f.sourceId
+                ? linkPages(files.find((v) => v.id === f.sourceId))
+                : editFile(f);
+            details.append(x);
+          }
+          box.append(details);
+        } else {
+          let flag = document.createElement("select");
+          for (let t of [
+            "미등록",
+            "수집 실패",
+            "학원 미제공",
+            "합본 확인 필요",
+          ])
+            flag.add(new Option(t, t));
+          let code = k + "|" + i;
+          flag.value = state.flags?.[code] || "미등록";
+          flag.onchange = () => {
+            (state.flags ??= {})[code] = flag.value;
+            save();
+          };
+          box.append(flag);
+          box.className = "missing";
+        }
+        let add = document.createElement("button");
+        add.textContent = "＋";
+        add.onclick = () => addHere(groups[i][1], groups[i][0], k);
+        box.append(add);
+        return box;
+      }),
+    ]);
+  }
+}
+function resetView() {
+  view = "question";
+  active = false;
+  zoom = 1;
+  solo = -1;
+  answerId = "";
+  studySlots = {};
+  slots = {};
+  undo = [];
+  redo = [];
+  poly = null;
+  focused = null;
+  $("sync").checked = false;
+  $("list").hidden = true;
+}
+function choices(id, values, want) {
+  $(id).replaceChildren(...values.map(([v, n]) => new Option(n || v, v)));
+  if (values.some(([v]) => v === want)) $(id).value = want;
+  return $(id).value;
+}
+function refresh() {
+  let keys = [...new Set(files.map((f) => f.key))].sort().reverse();
+  let year = choices(
+    "year",
+    [...new Set(keys.map((k) => k.slice(0, 4)))].map((k) => [k]),
+    key.slice(0, 4),
+  );
+  let a = keys.filter((k) => k.startsWith(year)),
+    round = choices(
+      "round",
+      [...new Set(a.map((k) => k.split("_")[1] || "기타"))].map((k) => [k]),
+      key.split("_")[1],
+    );
+  let next = choices(
+    "exam",
+    a
+      .filter((k) => (k.split("_")[1] || "기타") === round)
+      .map((k) => [k, k.split("_").slice(2).join("_") || k]),
+    key,
+  );
+  if (key !== next && view !== "inventory") resetView();
+  key = next;
+  $("other").hidden = !state.alternates?.length;
+  list();
+  render();
+}
+$("other").onclick = async () => {
+  let a = state.alternates;
+  let n = prompt(
+    "보관된 기록과 현재 기록을 맞바꿉니다. 되돌리려면 같은 번호를 다시 선택하세요.\n" +
+      a
+        .map(
+          ({ type, id }, i) =>
+            i + 1 + ". " + (type === "notes" ? "주안점 " : "회독 ") + id,
+        )
+        .join("\n"),
+  );
+  let e = a[Number(n) - 1];
+  if (!e) return;
+  let cur = state[e.type][e.id];
+  state[e.type][e.id] = e.g;
+  e.g = cur;
+  resetView();
+  await save();
+  refresh();
+};
+$("year").onchange = () =>
+  choose(
+    files
+      .map((f) => f.key)
+      .sort()
+      .reverse()
+      .find((k) => k.startsWith($("year").value)),
+  );
+$("round").onchange = () =>
+  choose(
+    files.find(
+      (f) =>
+        f.key.startsWith($("year").value) &&
+        (f.key.split("_")[1] || "기타") === $("round").value,
+    ).key,
+  );
+function choose(k) {
+  resetView();
+  key = k;
+  state.prefs.last = k;
+  save();
+  refresh();
+}
+$("swap").onclick = () => {
+  studySlots[key].reverse();
+  solo = -1;
+  render();
+};
+let registration;
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .then((r) => {
+      registration = r;
+      r.update();
+    })
+    .catch(() => {
+      $("status").textContent = "오프라인 준비 필요";
+    });
+$("offline").onclick = async () => {
+  try {
+    if (!registration) throw Error("인터넷 연결 후 다시 열어 주세요.");
+    await navigator.serviceWorker.ready;
+    let c = await caches.open("architect-2.0-" + registration.scope);
+    for (let p of [
+      "./index.html",
+      "./manifest.json",
+      "./pdf.js",
+      "./pdf.worker.js",
+    ]) {
+      let r = await c.match(p);
+      if (!r?.ok || !(await r.blob()).size)
+        throw Error(
+          "새 버전 설치 중입니다. 인터넷을 켠 채 앱을 닫고 다시 열어 주세요.",
+        );
+    }
+    await engineReady;
+    await engineReady;
+    if (!pdfjs) throw Error("PDF 엔진 확인 실패");
+    await navigator.storage?.persist?.().catch(() => false);
+    $("status").textContent = "✓ 오프라인 준비 완료";
+    alert(
+      "오프라인 준비 완료 · 기기 자료 " +
+        files.length +
+        "개. 비행기 모드로 앱을 다시 열어 확인하세요.",
+    );
+  } catch (e) {
+    alert(e.message);
+  }
+};
+$("whole").onclick = async () => {
+  if (busy) return;
+  busy = true;
+  let box = $("progressBox");
+  box.showModal();
+  $("stage").textContent = "전체 백업";
+  $("stop").disabled = true;
+  $("stop").textContent = "저장 중";
+  $("bar").max = files.length || 1;
+  $("bar").value = 0;
+  try {
+    const parts = ["AARCH01\n"];
+    function json(v) {
+      let b = new TextEncoder().encode(JSON.stringify(v)),
+        n = new DataView(new ArrayBuffer(4));
+      n.setUint32(0, b.length);
+      parts.push(n.buffer, b);
+    }
+    json({ count: files.length, state });
+    for (let f of files) {
+      $("detail").textContent = f.name;
+      let { parts: unused, ...m } = f;
+      json(m);
+      let b = await body(await readFile(f.id));
+      if (b.size !== m.size) throw Error("크기 오류");
+      parts.push(b);
+      $("bar").value++;
+    }
+    download(
+      "Architect-" + Date.now() + ".aarchive",
+      new Blob(parts, { type: "application/octet-stream" }),
+    );
+    $("detail").textContent =
+      "파일 앱에서 다운로드 완료를 확인하세요. 복원할 때는 v3 전체 가져오기를 누르세요.";
+  } catch (e) {
+    $("detail").textContent = "백업 실패 · " + e.message;
+  } finally {
+    busy = false;
+    $("stop").disabled = false;
+    $("stop").textContent = "닫기";
+    $("stop").onclick = () => box.close();
+    box.oncancel = null;
+  }
+};
+function list() {
+  $("list").replaceChildren();
+  for (let k of [...new Set(files.map((f) => f.key))]
+    .sort()
+    .reverse()
+    .filter((k) => k.startsWith($("year").value))) {
+    let b = document.createElement("button");
+    b.style.cssText = "display:block;width:100%;margin:5px 0;text-align:left";
+    b.textContent =
+      k.slice(5).replace("_", " · ") +
+      "  " +
+      (state.exams[k]?.layers.length || 0) +
+      "/10";
+    b.className = k === key ? "on" : "";
+    b.onclick = () => choose(k);
+    $("list").append(b);
+  }
+}
+$("exam").onchange = () => choose($("exam").value);
+$("side").onclick = () => ($("list").hidden = !$("list").hidden);
+document.querySelectorAll("[data-view]").forEach(
+  (b) =>
+    (b.onclick = () => {
+      view = b.dataset.view;
+      active = false;
+      poly = null;
+      undo = [];
+      redo = [];
+      solo = -1;
+      zoom = 1;
+      $("sync").checked = view === "compare";
+      render();
+    }),
+);
+$("mode").onclick = () => {
+  active = !active;
+  poly = null;
+  undo = [];
+  redo = [];
+  if (
+    active &&
+    ["study", "question", "blank"].includes(view) &&
+    !exam().layers.length
+  )
+    newLayer(exam(), false);
+  render();
+};
+$("answerSelect").onchange = () => {
+  undo = [];
+  redo = [];
+  answerId = $("answerSelect").value;
+  render();
+};
+$("layerToggle").onclick = () => ($("layers").hidden = !$("layers").hidden);
+function renderLayers() {
+  let box = $("layers");
+  box.replaceChildren();
+  if (!active) return;
+  let targets = [
+    ...new Map(
+      panes.map((p) => [p.f.kind === "answer" ? p.f.id : "exam", p.f]),
+    ).values(),
+  ];
+  for (let f of targets) {
+    let g = group(f),
+      title = document.createElement("strong");
+    title.textContent =
+      (f.kind === "answer" ? f.academy + " · 주안점" : "회독") +
+      " " +
+      g.layers.length +
+      "/10";
+    box.append(title);
+    for (let l of [...g.layers].reverse()) {
+      let row = document.createElement("div");
+      row.className = "row";
+      let eye = document.createElement("input");
+      eye.type = "checkbox";
+      eye.checked = l.visible;
+      eye.title = "표시";
+      eye.onchange = () => {
+        undo = [];
+        redo = [];
+        poly = null;
+        l.visible = eye.checked;
+        save();
+        redraw();
+      };
+      let b = document.createElement("button");
+      b.textContent = l.name;
+      b.className = g.selected === l.id ? "on" : "";
+      b.onclick = () => {
+        undo = [];
+        redo = [];
+        poly = null;
+        g.selected = l.id;
+        l.visible = true;
+        save();
+        renderLayers();
+        redraw();
+      };
+      let lock = document.createElement("button");
+      lock.textContent = l.locked ? "🔒" : "🔓";
+      lock.onclick = () => {
+        undo = [];
+        redo = [];
+        poly = null;
+        l.locked = !l.locked;
+        save();
+        renderLayers();
+      };
+      row.append(eye, b, lock);
+      box.append(row);
+      if (g.selected === l.id) {
+        let op = document.createElement("input");
+        op.type = "range";
+        op.min = 0;
+        op.max = 100;
+        op.value = l.opacity;
+        op.oninput = () => {
+          l.opacity = +op.value;
+          redraw();
+        };
+        op.onchange = save;
+        let rename = document.createElement("button");
+        rename.textContent = "이름";
+        rename.onclick = () => {
+          let n = prompt("레이어 이름", l.name);
+          if (n) {
+            l.name = n;
+            save();
+            renderLayers();
+          }
+        };
+        box.append(op, rename);
+        for (let pane of panes.filter((x) => group(x.f) === g)) {
+          for (let p of pane.pages) {
+            let clear = document.createElement("button");
+            clear.disabled = l.locked;
+            clear.textContent =
+              (pane.f.kind === "answer"
+                ? pane.f.academy
+                : pane.f.kind === "blank"
+                  ? "작성지"
+                  : "문제") +
+              " " +
+              p.page +
+              "쪽 지우기";
+            clear.onclick = () => {
+              if (
+                confirm(
+                  p.f.name + " " + p.page + "쪽의 선택한 필기만 지울까요?",
+                )
+              ) {
+                let a = layerData(l, p.f, p.page);
+                record(a);
+                a.length = 0;
+                save();
+                redraw();
+              }
+            };
+            box.append(clear);
+          }
+        }
+        if (f.kind !== "answer") {
+          let note = document.createElement("textarea");
+          note.placeholder = "놓친 사항 / 회독 메모";
+          note.value = l.note || "";
+          note.oninput = () => {
+            l.note = note.value;
+            save();
+          };
+          box.append(note);
+        }
+      }
+    }
+    let add = document.createElement("button");
+    add.textContent = "+ " + (f.kind === "answer" ? "주안점" : "새 회독");
+    add.disabled = g.layers.length >= 10;
+    add.onclick = () => {
+      newLayer(g, f.kind === "answer");
+      list();
+    };
+    box.append(add, document.createElement("hr"));
+  }
+}
+function svgEl(n, a = {}) {
+  let e = document.createElementNS("http://www.w3.org/2000/svg", n);
+  for (let [k, v] of Object.entries(a)) e.setAttribute(k, v);
+  return e;
+}
+function drawStroke(s) {
+  let a = {
+      stroke: s.color,
+      "stroke-width": s.width,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      opacity: s.alpha,
+      fill: "none",
+    },
+    p = s.points || [],
+    x = p[0],
+    y = p.at(-1);
+  if (!x) return svgEl("g");
+  if (s.type === "text") {
+    let e = svgEl("text", {
+      x: x[0],
+      y: x[1],
+      fill: s.color,
+      "font-size": Math.max(10, s.width * 6),
+    });
+    e.textContent = s.text;
+    return e;
+  }
+  if (s.type === "rect")
+    return svgEl("rect", {
+      ...a,
+      x: Math.min(x[0], y[0]),
+      y: Math.min(x[1], y[1]),
+      width: Math.abs(x[0] - y[0]),
+      height: Math.abs(x[1] - y[1]),
+    });
+  if (s.type === "ellipse")
+    return svgEl("ellipse", {
+      ...a,
+      cx: (x[0] + y[0]) / 2,
+      cy: (x[1] + y[1]) / 2,
+      rx: Math.abs(x[0] - y[0]) / 2,
+      ry: Math.abs(x[1] - y[1]) / 2,
+    });
+  if (s.type === "poly")
+    return svgEl("polygon", {
+      ...a,
+      fill: s.color,
+      points: p.map((v) => v.join(",")).join(" "),
+    });
+  let d = "M" + p.map((v) => v.join(",")).join(" L");
+  if (p.length === 1) d += " l0.01,0";
+  if (s.type === "arrow") {
+    let t = Math.atan2(y[1] - x[1], y[0] - x[0]),
+      r = 10;
+    d += ` M${y[0] - r * Math.cos(t - 0.5)},${y[1] - r * Math.sin(t - 0.5)} L${y.join(",")} L${y[0] - r * Math.cos(t + 0.5)},${y[1] - r * Math.sin(t + 0.5)}`;
+  }
+  return svgEl("path", { ...a, d });
+}
+function paint(p) {
+  let s = p.svg;
+  s.replaceChildren();
+  if (active && ["blank", "question"].includes(p.f.kind) && $("grid").checked) {
+    let gap = (+$("spacing").value * 72) / 25.4;
+    for (let x = 0, i = 0; x < p.w; x += gap, i++)
+      s.append(
+        svgEl("line", {
+          x1: x,
+          y1: 0,
+          x2: x,
+          y2: p.h,
+          stroke: $("gridColor").value,
+          "stroke-width": i % 5 === 0 ? 0.65 : 0.35,
+          opacity: +$("gridAlpha").value / 100,
+        }),
+      );
+    for (let y = 0, i = 0; y < p.h; y += gap, i++)
+      s.append(
+        svgEl("line", {
+          x1: 0,
+          y1: y,
+          x2: p.w,
+          y2: y,
+          stroke: $("gridColor").value,
+          "stroke-width": i % 5 === 0 ? 0.65 : 0.35,
+          opacity: +$("gridAlpha").value / 100,
+        }),
+      );
+  }
+  if (!active) return;
+  let g = group(p.f);
+  for (let l of g.layers.filter((l) => l.visible)) {
+    let el = svgEl("g", { opacity: l.opacity / 100 });
+    for (let st of layerData(l, p.f, p.page)) el.append(drawStroke(st));
+    s.append(el);
+  }
+  if (p.temp) s.append(drawStroke(p.temp));
+  if (poly?.p === p) s.append(drawStroke(poly.s));
+}
+function redraw() {
+  for (let p of panes.flatMap((x) => x.pages)) paint(p);
+}
+function record(arr) {
+  undo.push({ arr, before: arr.slice() });
+  if (undo.length > 60) undo.shift();
+  redo = [];
+}
+function history(from, to) {
+  let a = from.pop();
+  if (!a) return;
+  to.push({ arr: a.arr, before: a.arr.slice() });
+  a.arr.splice(0, a.arr.length, ...a.before);
+  save();
+  redraw();
+}
+$("undo").onclick = () => history(undo, redo);
+$("redo").onclick = () => history(redo, undo);
+function bind(p) {
+  let svg = p.svg,
+    stroke = null,
+    arr = null,
+    pointer;
+  function point(e) {
+    let r = svg.getBoundingClientRect(),
+      x = ((e.clientX - r.left) * p.w) / r.width,
+      y = ((e.clientY - r.top) * p.h) / r.height;
+    if (["blank", "question"].includes(p.f.kind) && $("snap").checked) {
+      let g = (+$("spacing").value * 72) / 25.4;
+      x = Math.round(x / g) * g;
+      y = Math.round(y / g) * g;
+    }
+    return [x, y];
+  }
+  svg.onpointerdown = (e) => {
+    if (!active || e.pointerType === "touch" || e.button !== 0) return;
+    let g = group(p.f);
+    if (!g.layers.length) newLayer(g, p.f.kind === "answer");
+    let l = g.layers.find((x) => x.id === g.selected);
+    if (!l || l.locked || !l.visible) {
+      $("status").textContent = "편집 가능한 레이어 선택";
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    let pt = point(e),
+      type = $("tool").value;
+    arr = layerData(l, p.f, p.page);
+    let st = {
+      type,
+      color: $("color").value,
+      width: (+$("width").value * 72) / 25.4,
+      alpha: +$("alpha").value / 100,
+      points: [pt],
+    };
+    if (type === "high") {
+      st.width *= 5;
+      st.alpha *= 0.35;
+    }
+    if (type === "poly") {
+      if (poly && poly.p === p) poly.s.points.push(pt);
+      else poly = { p, s: { ...st, alpha: st.alpha * 0.35 }, arr };
+      paint(p);
+      return;
+    }
+    if (type === "text") {
+      let t = prompt("메모");
+      if (t) {
+        record(arr);
+        arr.push({ ...st, text: t });
+        save();
+        redraw();
+      }
+      return;
+    }
+    if (type === "erase") {
+      let idx = arr.findLastIndex((s) => {
+        let pts = s.points || [];
+        if (["rect", "ellipse", "poly", "text"].includes(s.type)) {
+          let shape = drawStroke(s);
+          svg.append(shape);
+          let point = new DOMPoint(...pt);
+          shape.setAttribute("stroke-width", Math.max(12, s.width));
+          let hit =
+            s.type === "text"
+              ? (() => {
+                  let b = shape.getBBox();
+                  return (
+                    pt[0] >= b.x &&
+                    pt[0] <= b.x + b.width &&
+                    pt[1] >= b.y &&
+                    pt[1] <= b.y + b.height
+                  );
+                })()
+              : shape.isPointInStroke(point) ||
+                (s.type === "poly" && shape.isPointInFill(point));
+          shape.remove();
+          return hit;
+        }
+        return pts.some((v, i) => {
+          let u = pts[i - 1] || v,
+            dx = v[0] - u[0],
+            dy = v[1] - u[1],
+            t = Math.max(
+              0,
+              Math.min(
+                1,
+                ((pt[0] - u[0]) * dx + (pt[1] - u[1]) * dy) /
+                  (dx * dx + dy * dy || 1),
+              ),
+            );
+          return (
+            Math.hypot(pt[0] - u[0] - t * dx, pt[1] - u[1] - t * dy) <
+            Math.max(8, s.width)
+          );
+        });
+      });
+      if (idx >= 0) {
+        record(arr);
+        arr.splice(idx, 1);
+        save();
+        redraw();
+      }
+      return;
+    }
+    svg.dataset.writing = "true";
+    pointer = e.pointerId;
+    stroke = st;
+    p.temp = st;
+    svg.setPointerCapture(e.pointerId);
+    paint(p);
+  };
+  svg.onpointermove = (e) => {
+    if (!stroke || pointer !== e.pointerId) return;
+    let pt = point(e),
+      a = stroke.points[0];
+    if (
+      $("ortho").checked &&
+      ["line", "arrow", "pen", "high"].includes(stroke.type)
+    ) {
+      if (Math.abs(pt[0] - a[0]) > Math.abs(pt[1] - a[1])) pt[1] = a[1];
+      else pt[0] = a[0];
+    }
+    if (
+      ["line", "rect", "ellipse", "arrow"].includes(stroke.type) ||
+      ($("ortho").checked && ["pen", "high"].includes(stroke.type))
+    )
+      stroke.points = [a, pt];
+    else stroke.points.push(pt);
+    svg.lastChild?.replaceWith(drawStroke(stroke));
+  };
+  let end = (e) => {
+    if (!stroke || pointer !== e.pointerId) return;
+    delete svg.dataset.writing;
+    record(arr);
+    arr.push(stroke);
+    stroke = null;
+    p.temp = null;
+    save();
+    redraw();
+  };
+  svg.onpointerup = end;
+  svg.onpointercancel = end;
+}
+$("finishPoly").onclick = () => {
+  if (poly && poly.s.points.length >= 3) {
+    record(poly.arr);
+    poly.arr.push(poly.s);
+    poly = null;
+    save();
+    redraw();
+  }
+};
+for (let id of ["grid", "spacing", "gridColor", "gridAlpha"])
+  $(id).onchange = redraw;
+$("width").oninput = () =>
+  ($("widthText").textContent = $("width").value + "mm");
+for (let c of ["#202020", "#d83c48", "#2869c7", "#23875b", "#e8a82c"]) {
+  let b = document.createElement("button");
+  b.style.cssText = `background:${c};width:25px;height:25px;padding:0;margin:2px`;
+  b.title = c;
+  b.onclick = () => ($("color").value = c);
+  $("swatches").append(b);
+}
+function resize() {
+  for (let pane of panes)
+    for (let p of pane.pages) {
+      let scale =
+        Math.max(0.05, (pane.el.clientWidth - 28) / p.w) *
+        ($("sync").checked ? zoom : pane.zoom || 1);
+      p.sheet.style.width = p.w * scale + "px";
+      p.sheet.style.height = p.h * scale + "px";
+    }
+  $("zoom").textContent =
+    Math.round(
+      ($("sync").checked ? zoom : focused?.zoom || panes[0]?.zoom || 1) * 100,
+    ) + "%";
+}
+let focused = null;
+function zoomTo(z) {
+  if (!$("sync").checked && (focused ??= panes[0])) {
+    focused.zoom = Math.max(0.25, Math.min(8, z));
+    resize();
+    return;
+  }
+  zoom = Math.max(0.25, Math.min(8, z));
+  resize();
+}
+$("plus").onclick = () =>
+  zoomTo(($("sync").checked ? zoom : focused?.zoom || 1) * 1.25);
+$("minus").onclick = () =>
+  zoomTo(($("sync").checked ? zoom : focused?.zoom || 1) / 1.25);
+$("fit").onclick = () => zoomTo(1);
+window.addEventListener("resize", resize);
+function gestures(el) {
+  let touches = new Map(),
+    last = null;
+  el.addEventListener("pointerdown", (e) => {
+    if (
+      e.pointerType !== "touch" ||
+      e.target.closest(".label") ||
+      el.querySelector("[data-writing]")
+    )
+      return;
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    el.setPointerCapture(e.pointerId);
+    last = null;
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!touches.has(e.pointerId) || el.querySelector("[data-writing]")) return;
+    let old = touches.get(e.pointerId);
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+    if (touches.size === 1) {
+      el.scrollLeft -= e.clientX - old[0];
+      el.scrollTop -= e.clientY - old[1];
+    } else {
+      let [a, b] = [...touches.values()],
+        d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      if (last)
+        zoomTo((($("sync").checked ? zoom : focused?.zoom || 1) * d) / last);
+      last = d;
+    }
+  });
+  for (let ev of ["pointerup", "pointercancel"])
+    el.addEventListener(ev, (e) => {
+      touches.delete(e.pointerId);
+      last = null;
+    });
+  el.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey) {
+        e.preventDefault();
+        zoomTo(
+          ($("sync").checked ? zoom : focused?.zoom || 1) *
+            (e.deltaY < 0 ? 1.1 : 0.9),
+        );
+      }
+    },
+    { passive: false },
+  );
+}
+async function loadPane(f, token, slot = -1, onlyPage = 0) {
+  let el = document.createElement("div");
+  el.className = "pane";
+  let label = document.createElement("div");
+  label.className = "label";
+  label.textContent = f.name;
+  el.append(label);
+  $("viewer").append(el);
+  let pane = { el, f, slot, pages: [] };
+  panes.push(pane);
+  el.addEventListener(
+    "pointerdown",
+    () => {
+      focused = pane;
+      resize();
+    },
+    true,
+  );
+  el.addEventListener(
+    "wheel",
+    () => {
+      focused = pane;
+      resize();
+    },
+    true,
+  );
+  el.addEventListener("scroll", () => {
+    if (
+      !["study", "compare"].includes(view) ||
+      !$("sync").checked ||
+      focused !== pane
+    )
+      return;
+    for (let other of panes)
+      if (other !== pane) {
+        other.el.scrollTop =
+          (el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight)) *
+          Math.max(0, other.el.scrollHeight - other.el.clientHeight);
+        other.el.scrollLeft =
+          (el.scrollLeft / Math.max(1, el.scrollWidth - el.clientWidth)) *
+          Math.max(0, other.el.scrollWidth - other.el.clientWidth);
+      }
+  });
+  if (view === "study") studyControls(label, slot, f, onlyPage);
+  else if (slot >= 0) slotControls(label, slot, f);
+  gestures(el);
+  try {
+    let doc, im;
+    let stored = await req("files", "readonly", (s) =>
+      s.get(f.sourceId || f.id),
+    );
+    let blob = stored && (await body(stored));
+    if (!blob) throw Error("저장된 원본 없음");
+    if (token !== generation) return;
+    if (/\.pdf$/i.test(f.name)) {
+      await engineReady;
+      if (!pdfjs)
+        throw Error(
+          "PDF 엔진을 불러오지 못했습니다. 인터넷 연결 후 새로고침하세요.",
+        );
+      let task = (pane.task = pdfjs.getDocument({
+        data: await blob.arrayBuffer(),
+        isEvalSupported: false,
+        CMapReaderFactory: pdfjs.Maps,
+        StandardFontDataFactory: pdfjs.Fonts,
+      }));
+      if (token !== generation) {
+        task.destroy();
+        return;
+      }
+      doc = await task.promise;
+    } else {
+      im = new Image();
+      let url = URL.createObjectURL(
+        new Blob([await blob.arrayBuffer()], { type: f.type || blob.type }),
+      );
+      im.src = url;
+      await im.decode();
+      URL.revokeObjectURL(url);
+    }
+    if (token !== generation) return;
+    let nums = Array.from(
+      { length: doc?.numPages || 1 },
+      (_, i) => i + 1,
+    ).filter((i) =>
+      f.sourceId
+        ? state.prefs.blankLinks[f.sourceId].includes(i)
+        : f.kind !== "question" || !linked(f).includes(i),
+    );
+    if (!nums.length)
+      throw Error("쪽 번호를 확인하세요 · 자료 관리 → 파일 목록");
+    if (onlyPage && !nums.includes(onlyPage)) onlyPage = nums[0];
+    if (view === "study") {
+      studySlots[key][slot].page = onlyPage;
+      studyControls(label, slot, f, onlyPage, nums);
+    }
+    if (onlyPage > (doc?.numPages || 1)) {
+      let msg = document.createElement("p");
+      msg.textContent = "해당 페이지가 없습니다. 다른 페이지를 선택하세요.";
+      el.append(msg);
+      return;
+    }
+    for (let i = 1; i <= (doc?.numPages || 1); i++) {
+      if (token !== generation) return;
+      if (!nums.includes(i) || (onlyPage && i !== onlyPage)) continue;
+      let pg = doc ? await doc.getPage(i) : null,
+        v = pg
+          ? pg.getViewport({ scale: 1 })
+          : { width: im.naturalWidth, height: im.naturalHeight };
+      let sheet = document.createElement("div");
+      sheet.className = "sheet";
+      let canvas = document.createElement("canvas"),
+        svg = svgEl("svg", { viewBox: `0 0 ${v.width} ${v.height}` });
+      sheet.append(canvas, svg);
+      el.append(sheet);
+      let p = { f, page: i, w: v.width, h: v.height, sheet, svg };
+      pane.pages.push(p);
+      bind(p);
+      resize();
+      paint(p);
+      let scale = Math.min(
+        3,
+        Math.min(
+          2800,
+          Math.sqrt(
+            (12000000 /
+              Math.max(1, panes.length) /
+              (onlyPage ? 1 : doc?.numPages || 1)) *
+              Math.max(v.width / v.height, v.height / v.width),
+          ),
+        ) / Math.max(v.width, v.height),
+      );
+      canvas.width = Math.ceil(v.width * scale);
+      canvas.height = Math.ceil(v.height * scale);
+      if (pg)
+        await pg.render({
+          canvasContext: canvas.getContext("2d"),
+          viewport: pg.getViewport({ scale }),
+        }).promise;
+      else
+        canvas
+          .getContext("2d")
+          .drawImage(im, 0, 0, canvas.width, canvas.height);
+    }
+  } catch (e) {
+    label.append(document.createTextNode(" — " + e.message));
+  }
+}
+function studyControls(label, i, f, page, count = []) {
+  let sel = document.createElement("select");
+  sel.add(new Option("자료 선택", ""));
+  for (let a of currentFiles().filter((x) =>
+    ["question", "blank", "answer"].includes(x.kind),
+  ))
+    sel.add(
+      new Option(
+        { question: "문제지", blank: "답안지", answer: "모범답안" }[a.kind] +
+          " · " +
+          a.name,
+        a.id,
+      ),
+    );
+  sel.value = f?.id || "";
+  sel.onchange = () => {
+    undo = [];
+    redo = [];
+    studySlots[key][i] = { id: sel.value, page: 1 };
+    render();
+  };
+  label.replaceChildren(sel);
+  for (let n of count) {
+    let b = document.createElement("button");
+    b.textContent = n;
+    b.className = n === page ? "on" : "";
+    b.onclick = () => {
+      undo = [];
+      redo = [];
+      studySlots[key][i].page = n;
+      render();
+    };
+    label.append(b);
+  }
+  let b = document.createElement("button");
+  b.textContent = solo < 0 ? "확대" : "복귀";
+  b.onclick = () => {
+    solo = solo < 0 ? i : -1;
+    render();
+  };
+  label.append(b);
+}
+function slotControls(label, i, f) {
+  let academy = ["한솔", "대한건축", "카이스", "기타"][i];
+  let sel = document.createElement("select");
+  sel.add(new Option("답안 선택 / " + academy, ""));
+  for (let a of currentFiles().filter((x) => x.kind === "answer"))
+    sel.add(new Option(a.academy + " · " + a.name, a.id));
+  sel.value = f?.id || "";
+  sel.onchange = () => {
+    undo = [];
+    redo = [];
+    slots[key + "|" + i] = sel.value;
+    render();
+  };
+  let b = document.createElement("button");
+  b.textContent = "+ 답안 추가";
+  b.onclick = () => addHere(academy);
+  label.append(sel, b);
+}
+$("split").onchange = render;
+$("sync").onchange = () => {
+  focused = null;
+  resize();
+};
+async function render() {
+  let positions = panes.map((p) => ({
+    id: p.f.id,
+    slot: p.slot,
+    zoom: p.zoom,
+    x: p.el.scrollLeft,
+    y: p.el.scrollTop,
+    page: p.pages[0]?.page,
+  }));
+  let token = ++generation;
+  for (let p of panes) {
+    p.task?.destroy().catch(() => {});
+    for (let c of p.el.querySelectorAll("canvas")) c.width = c.height = 0;
+  }
+  panes = [];
+  $("swap").hidden = view !== "study" || !key;
+  $("answerSelect").hidden = true;
+  focused = null;
+  poly = null;
+  $("viewer").replaceChildren();
+  $("viewer").className =
+    view === "compare"
+      ? "compare " + { 1: "one", 2: "two", 4: "" }[$("split").value]
+      : "";
+  $("split").hidden = view !== "compare";
+  $("syncLabel").hidden = !["compare", "study"].includes(view);
+  if (view === "inventory") {
+    $("mode").textContent = "학습 OFF";
+    $("mode").className = "";
+    $("tools").hidden = true;
+    $("layers").hidden = true;
+    $("mode").disabled = true;
+    document
+      .querySelectorAll("[data-view]")
+      .forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+    inventory();
+    return;
+  }
+  $("mode").textContent =
+    (["answer", "compare"].includes(view) ? "주안점" : "학습") +
+    (active ? " ON" : " OFF");
+  $("mode").className = active ? "on" : "";
+  $("mode").disabled = !key || view === "analysis";
+  $("tools").hidden = !active;
+  $("layers").hidden = !active;
+  document
+    .querySelectorAll("[data-view]")
+    .forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  let fs = currentFiles(),
+    answers = fs
+      .filter((f) => f.kind === "answer")
+      .sort(
+        (a, b) =>
+          (a.academy === "한솔" ? 0 : 1) - (b.academy === "한솔" ? 0 : 1) ||
+          a.name.localeCompare(b.name),
+      );
+  $("answerSelect").hidden = view !== "answer";
+  $("answerSelect").replaceChildren(
+    ...answers.map((f) => new Option(f.academy + " · " + f.name, f.id)),
+  );
+  if (!answers.some((f) => f.id === answerId)) answerId = answers[0]?.id || "";
+  $("answerSelect").value = answerId;
+  if (view === "analysis" && key) {
+    let d = document.createElement("div");
+    d.id = "analysis";
+    d.style.cssText = "padding:20px;width:100%";
+    d.innerHTML =
+      "<h2>기출 분석</h2><p>직접 작성하는 분석 메모 (자동 분석 자료 미포함)</p>";
+    let t = document.createElement("textarea");
+    t.value = exam().analysis || "";
+    t.oninput = () => {
+      exam().analysis = t.value;
+      save();
+    };
+    d.append(t);
+    let search = document.createElement("input"),
+      results = document.createElement("div");
+    search.placeholder = "전체 시험 메모 검색";
+    search.oninput = () => {
+      results.replaceChildren();
+      for (let [k, g] of Object.entries(state.exams)) {
+        let text = [g.analysis, ...g.layers.map((l) => l.note)]
+          .filter(Boolean)
+          .join(" · ");
+        if (text && (k + text).includes(search.value)) {
+          let b = document.createElement("button");
+          b.textContent = k + " · " + text;
+          b.onclick = () => {
+            choose(k);
+            view = "analysis";
+            render();
+          };
+          results.append(b, document.createElement("br"));
+        }
+      }
+    };
+    d.append(search, results);
+    search.oninput();
+    $("viewer").append(d);
+    return;
+  }
+  if (view === "study") {
+    $("list").hidden = true;
+    $("layers").hidden = true;
+    let fs2 = fs.filter((f) =>
+      ["question", "blank", "answer"].includes(f.kind),
+    );
+    let q = fs2.find((f) => f.kind === "question");
+    let b = fs2.find((f) => f.kind === "blank");
+    let pair = (studySlots[key] ??= [
+      { id: q?.id, page: 1 },
+      { id: q?.id || b?.id, page: q ? 2 : 1 },
+    ]);
+    let jobs = [];
+    for (let i = 0; i < 2; i++) {
+      if (solo >= 0 && solo !== i) continue;
+      let v = pair[i],
+        f = fs2.find((x) => x.id === v.id);
+      if (f) jobs.push(loadPane(f, token, i, v.page));
+      else {
+        let el = document.createElement("div");
+        el.className = "pane";
+        let label = document.createElement("div");
+        label.className = "label";
+        studyControls(label, i, null, 1);
+        el.append(label);
+        $("viewer").append(el);
+      }
+    }
+    if (solo < 0 && $("viewer").children.length === 2) {
+      let a = $("viewer").children[0],
+        b = $("viewer").children[1];
+      a.style.flex = studyRatio;
+      b.style.flex = 100 - studyRatio;
+      let divider = document.createElement("input");
+      divider.type = "range";
+      divider.min = 20;
+      divider.max = 80;
+      divider.value = studyRatio;
+      divider.title = "분할 비율";
+      divider.className = "divider";
+      divider.oninput = () => {
+        studyRatio = +divider.value;
+        a.style.flex = studyRatio;
+        b.style.flex = 100 - studyRatio;
+        resize();
+      };
+      $("viewer").insertBefore(divider, b);
+    }
+    await Promise.all(jobs);
+    if (token === generation) {
+      for (let p of panes) {
+        let old = positions.find(
+          (o) =>
+            o.id === p.f.id && o.slot === p.slot && o.page === p.pages[0]?.page,
+        );
+        if (old) {
+          p.zoom = old.zoom;
+          resize();
+          p.el.scrollTo(old.x, old.y);
+        }
+      }
+      renderLayers();
+      resize();
+    }
+    return;
+  }
+  if (view === "compare") {
+    let jobs = [];
+    for (let i = 0; i < +$("split").value; i++) {
+      let a = ["한솔", "대한건축", "카이스", "기타"][i],
+        id = slots[key + "|" + i],
+        f =
+          id === undefined
+            ? answers.find((x) =>
+                a === "기타"
+                  ? !["한솔", "대한건축", "카이스"].includes(x.academy)
+                  : x.academy === a,
+              )
+            : answers.find((x) => x.id === id);
+      if (f) jobs.push(loadPane(f, token, i));
+      else {
+        let el = document.createElement("div");
+        el.className = "pane";
+        let label = document.createElement("div");
+        label.className = "label";
+        label.textContent = a + " · 미등록";
+        slotControls(label, i, null);
+        el.append(label);
+        $("viewer").append(el);
+      }
+    }
+    await Promise.all(jobs);
+    if (token === generation) {
+      for (let p of panes) {
+        let old = positions.find(
+          (o) =>
+            o.id === p.f.id && o.slot === p.slot && o.page === p.pages[0]?.page,
+        );
+        if (old) {
+          p.zoom = old.zoom;
+          resize();
+          p.el.scrollTo(old.x, old.y);
+        }
+      }
+      renderLayers();
+      resize();
+    }
+    return;
+  }
+  let targets =
+    view === "answer"
+      ? answers.filter((f) => f.id === answerId)
+      : view === "compare"
+        ? [...new Set(answers.map((f) => f.academy))].map((a) =>
+            answers.find((f) => f.academy === a),
+          )
+        : fs.filter((f) => f.kind === view);
+  if (!targets.length) {
+    let d = document.createElement("div");
+    d.id = "empty";
+    d.textContent = files.length
+      ? "해당 자료가 없습니다. 자료 관리에서 분류를 확인하세요."
+      : "처음이라면 위의 v3 전체 가져오기를 눌러 .aarchive 파일을 선택하세요.";
+    if (key && ["question", "blank"].includes(view)) {
+      let b = document.createElement("button");
+      b.textContent = "자료 추가";
+      b.onclick = () => addHere("한솔", view);
+      d.append(document.createElement("br"), b);
+    }
+    $("viewer").append(d);
+  }
+  await Promise.all(targets.map((f) => loadPane(f, token)));
+  if (token !== generation) return;
+  renderLayers();
+  resize();
+}
+$("backup").onclick = () => {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([JSON.stringify(state)], { type: "application/json" }),
+  );
+  a.download =
+    "architect-study-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("restore").onclick = () => $("restoreFile").click();
+$("restoreFile").onchange = async (e) => {
+  try {
+    let s = JSON.parse(await e.target.files[0].text());
+    if (!s.exams || !s.notes || !s.prefs) throw Error("잘못된 백업");
+    if (confirm("기존 필기를 유지하며 백업을 병합할까요?")) {
+      state = mergeState(state, s);
+      undo = [];
+      redo = [];
+      await save();
+      refresh();
+    }
+  } catch (e) {
+    alert(e.message);
+  }
+};
+let transfer = document.createElement("input");
+transfer.type = "file";
+transfer.accept = ".aarchive";
+transfer.hidden = true;
+document.body.append(transfer);
+let imp = document.createElement("button");
+imp.id = "primary";
+imp.textContent = "v3 전체 가져오기";
+$("restore").after(imp);
+imp.onclick = () => transfer.click();
+function validState(s) {
+  const dict = (x) =>
+    x &&
+    typeof x === "object" &&
+    !Array.isArray(x) &&
+    !Object.keys(x).some((k) =>
+      ["constructor", "__proto__", "prototype"].includes(k),
+    );
+  if (!s || ![s.exams, s.notes, s.prefs].every(dict))
+    throw Error("학습 기록 형식 오류");
+  for (let g of [...Object.values(s.exams), ...Object.values(s.notes)]) {
+    if (
+      !Array.isArray(g?.layers) ||
+      g.layers.some(
+        (l) =>
+          !l?.id ||
+          !dict(l.data ?? {}) ||
+          Object.values(l.data ?? {}).some((a) => !Array.isArray(a)),
+      )
+    )
+      throw Error("회독 형식 오류");
+  }
+  return s;
+}
+async function inspect(file, read, report) {
+  let pos = 0;
+  function take(n) {
+    if (!Number.isSafeInteger(n) || n < 0 || pos + n > file.size)
+      throw Error("파일이 잘렸거나 길이가 맞지 않아요 · " + pos + " 바이트");
+    let a = pos;
+    pos += n;
+    return file.slice(a, pos);
+  }
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  async function json(limit) {
+    let n = new DataView(await read(take(4))).getUint32(0);
+    if (!n || n > limit) throw Error("정보 길이 오류 · " + pos);
+    let bytes = await read(take(n));
+    try {
+      return JSON.parse(decoder.decode(bytes));
+    } catch {
+      throw Error("정보 해석 실패 · " + pos);
+    }
+  }
+  report("헤더 검사", 0, 0);
+  if (decoder.decode(await read(take(8))) !== "AARCH01\n")
+    throw Error("v3 변환 파일을 선택하세요");
+  const h = await json(100000000);
+  validState(h.state);
+  if (!Number.isSafeInteger(h.count) || h.count < 0 || h.count > 100000)
+    throw Error("전체 개수 오류");
+  let ids = new Set(),
+    rows = [];
+  for (let i = 1; i <= h.count; i++) {
+    report("항목 정보 검사", i, pos, h.count);
+    let start = pos,
+      m = await json(2000000);
+    if (
+      ![m?.id, m?.name, m?.kind, m?.key].every(
+        (v) =>
+          typeof v === "string" &&
+          v.trim() &&
+          !["__proto__", "constructor", "prototype"].includes(v),
+      ) ||
+      !Number.isSafeInteger(m.size) ||
+      m.size <= 0
+    )
+      throw Error(i + "번 자료 정보 오류");
+    if (ids.has(m.id)) throw Error(i + "번 ID 중복");
+    ids.add(m.id);
+    let offset = pos;
+    take(m.size);
+    rows.push({ start, m, offset, end: pos, i });
+  }
+  if (pos !== file.size)
+    throw Error("마지막 위치 불일치 · " + pos + " / " + file.size);
+  return { h, rows };
+}
+let busy = false,
+  job = null;
+const logKey = "archive-status-v2",
+  chunk = 4 * 1024 * 1024;
+function guard(j) {
+  if (j?.signal.aborted) throw j.signal.reason;
+}
+function bounded(p, j) {
+  guard(j);
+  return new Promise((resolve, reject) => {
+    const finish = (fn, v) => {
+      clearTimeout(timer);
+      j?.signal.removeEventListener("abort", cancel);
+      fn(v);
+    };
+    const cancel = () => finish(reject, j.signal.reason);
+    const timer = setTimeout(() => {
+      let err = Error("60초 동안 응답 없음");
+      if (j) j.abort(err);
+      finish(reject, err);
+    }, 60000);
+    j?.signal.addEventListener("abort", cancel);
+    p.then(
+      (v) => finish(resolve, v),
+      (e) => finish(reject, e),
+    );
+  });
+}
+function io(store, mode, fn, j) {
+  guard(j);
+  let tx = db.transaction(store, mode),
+    r = fn(tx.objectStore(store));
+  let cancel = () => {
+    try {
+      tx.abort();
+    } catch {}
+  };
+  j?.signal.addEventListener("abort", cancel);
+  return bounded(
+    new Promise((ok, no) => {
+      tx.oncomplete = () => {
+        j?.signal.removeEventListener("abort", cancel);
+        ok(r.result);
+      };
+      tx.onabort = () => {
+        j?.signal.removeEventListener("abort", cancel);
+        no(tx.error || Error("저장 취소"));
+      };
+    }),
+    j,
+  );
+}
+const get = (k, j) => io("state", "readonly", (s) => s.get(k), j);
+const readFile = (id, j) => io("files", "readonly", (s) => s.get(id), j);
+async function hash(buf, j) {
+  return Array.from(
+    new Uint8Array(await bounded(crypto.subtle.digest("SHA-256", buf), j)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function body(item) {
+  if (item.blob) return item.blob;
+  let parts = [];
+  for (let id of item.parts) {
+    let buf = await get(id);
+    if (!buf) throw Error("읽기 실패 · 같은 자료 다시 가져오기");
+    parts.push(buf);
+  }
+  return new Blob(parts, { type: item.type || "" });
+}
+async function storeDoc(m, source, j, step) {
+  if (m.academy && /^(kais|카이스)$/i.test(m.academy.replace(/\s/g, "")))
+    m.academy = "카이스";
+  let parts = [],
+    original = m.id;
+  step("기존 자료 확인", 0);
+  let old = await readFile(original, j),
+    same = old && metadata(old).size === source.size;
+  for (let offset = 0; offset < source.size; offset += chunk) {
+    step("본문 읽기", offset);
+    let bytes = await bounded(
+      source.slice(offset, offset + chunk).arrayBuffer(),
+      j,
+    );
+    if (bytes.byteLength !== Math.min(chunk, source.size - offset))
+      throw Error("본문 읽기 불완전");
+    let id = "part:" + (await hash(bytes, j));
+    parts.push(id);
+    step("저장 자료 대조", offset);
+    if (same && old.blob) {
+      try {
+        same =
+          "part:" +
+            (await hash(
+              await bounded(
+                old.blob.slice(offset, offset + chunk).arrayBuffer(),
+                j,
+              ),
+              j,
+            )) ===
+          id;
+      } catch (e) {
+        guard(j);
+        same = false;
+      }
+    }
+    let saved = await get(id, j);
+    if (!saved || "part:" + (await hash(saved, j)) !== id) {
+      step("본문 저장", offset);
+      await io("state", "readwrite", (s) => s.put(bytes, id), j);
+      step("저장 후 읽기 검증", offset);
+      let check = await get(id, j);
+      if (!check || "part:" + (await hash(check, j)) !== id)
+        throw Error("저장 검증 실패");
+    }
+  }
+  if (old && !old.blob)
+    same = same && JSON.stringify(old.parts) === JSON.stringify(parts);
+  let conflict = old && !same;
+  if (conflict) {
+    let id =
+      original + "~" + (await hash(new TextEncoder().encode(parts.join()), j));
+    old = await readFile(id, j);
+    m = { ...m, id, name: "[별도 보존] " + m.name };
+    if (old && JSON.stringify(old.parts) !== JSON.stringify(parts))
+      throw Error("보존 ID 충돌");
+  }
+  if (!old || old.blob) {
+    step(old ? "기존 원본 검증 후 보관" : "자료 등록", 0);
+    let item = old
+      ? metadata(old)
+      : {
+          id: m.id,
+          name: m.name,
+          key: m.key,
+          kind: m.kind,
+          academy: m.academy || "기타",
+          path: m.path || m.name,
+          type: m.type || source.type,
+          size: source.size,
+        };
+    item.parts = parts;
+    await io("files", "readwrite", (s) => (old ? s.put(item) : s.add(item)), j);
+    let existing = files.find((f) => f.id === item.id);
+    if (existing) Object.assign(existing, item);
+    else files.push(item);
+  }
+  return { id: m.id, skip: !!old, conflict, parts, size: source.size };
+}
+function mergeState(a, b, renames = {}) {
+  validState(b);
+  let out = structuredClone(a);
+  out.prefs = { ...b.prefs, ...out.prefs };
+  out.flags = { ...b.flags, ...out.flags };
+  for (let k of ["first", "blankLinks"])
+    out.prefs[k] = { ...b.prefs[k], ...a.prefs[k] };
+  out.alternates ??= [];
+  const real = (g) =>
+    !!g.analysis ||
+    g.layers.some(
+      (l) => l.note || Object.values(l.data || {}).some((v) => v.length),
+    );
+  for (let type of ["exams", "notes"])
+    for (let [id, g] of Object.entries(b[type])) {
+      let dest =
+        type === "notes" && Object.hasOwn(renames, id) ? renames[id] : id;
+      if (dest !== id) {
+        g = structuredClone(g);
+        for (let l of g.layers)
+          for (let k of Object.keys(l.data || {}))
+            if (k.startsWith(id + ":")) {
+              l.data[dest + k.slice(id.length)] = l.data[k];
+              delete l.data[k];
+            }
+      }
+      let local = out[type][dest];
+      if (!local || (!real(local) && real(g))) out[type][dest] = g;
+      else if (real(g) && JSON.stringify(g) !== JSON.stringify(local))
+        out.alternates.push({ type, id: dest, g });
+    }
+  out.alternates = [
+    ...new Map(
+      [...out.alternates, ...(b.alternates || [])].map((x) => [
+        JSON.stringify(x),
+        x,
+      ]),
+    ).values(),
+  ];
+  return out;
+}
+function download(name, blob) {
+  let a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+function prior() {
+  try {
+    return JSON.parse(localStorage.getItem(logKey));
+  } catch {
+    return null;
+  }
+}
+function summary(x) {
+  return x
+    ? [
+        x.stage,
+        x.i + " / " + (x.total ?? "?"),
+        "마지막 신규 저장 " + x.last + "번",
+        "검증 " + x.checked,
+        "기기 " + x.count + "개",
+        x.pos + " B",
+        x.time,
+      ].join(" · ")
+    : "이전 기록 없음";
+}
+$("logs").onclick = () => {
+  let x = prior();
+  if (confirm(summary(x) + "\n진단 기록을 파일로 저장할까요?"))
+    download("diagnosis.json", new Blob([JSON.stringify(x, null, 2)]));
+};
+transfer.removeAttribute("accept");
+transfer.id = "archive";
+transfer.onchange = async () => {
+  const file = transfer.files[0];
+  transfer.value = "";
+  if (!file || busy) return;
+  busy = true;
+  const j = (job = new AbortController()),
+    start = Date.now(),
+    box = $("progressBox"),
+    stop = $("stop"),
+    prev = prior();
+  box.showModal();
+  stop.disabled = false;
+  stop.textContent = "중단";
+  stop.onclick = () => j.abort(Error("사용자 중단"));
+  box.oncancel = (e) => {
+    e.preventDefault();
+    if (!stop.disabled) stop.click();
+  };
+  let x = {
+      stage: "시작",
+      pos: 0,
+      i: 0,
+      total: null,
+      last: 0,
+      checked: 0,
+      count: files.length,
+      added: 0,
+      skip: 0,
+      conflicts: 0,
+      merged: false,
+    },
+    trace = [],
+    name = "",
+    msg = "";
+  const draw = () => {
+    $("stage").textContent =
+      x.stage +
+      " · " +
+      x.i +
+      " / " +
+      (x.total ?? "?") +
+      " · " +
+      Math.floor((Date.now() - start) / 1000) +
+      "초";
+    $("bar").max = x.total || 1;
+    $("bar").value = x.checked;
+    $("detail").textContent = [
+      name,
+      "신규 " +
+        x.added +
+        " · 동일 " +
+        x.skip +
+        " · 별도 보존 " +
+        x.conflicts +
+        " · 기기 총 " +
+        x.count +
+        "개",
+      "검증 " +
+        x.checked +
+        "개 · 마지막 신규 저장 " +
+        x.last +
+        "번 · " +
+        x.pos +
+        " B",
+      x.time + " · 필기 병합 " + (x.merged ? "완료" : "대기"),
+      msg,
+    ].join("\n");
+  };
+  function step(stage, i = x.i, pos = x.pos, total = x.total) {
+    Object.assign(x, {
+      stage,
+      i,
+      pos,
+      total,
+      time: new Date().toLocaleTimeString(),
+      count: files.length,
+    });
+    trace.push([stage, i, pos, x.time]);
+    if (trace.length > 18) trace.shift();
+    try {
+      localStorage.setItem(logKey, JSON.stringify({ ...x, trace }));
+    } catch {}
+    draw();
+  }
+  const timer = setInterval(draw, 1000);
+  try {
+    await bounded(queue, j);
+    let { h, rows } = await inspect(
+      file,
+      (b) => bounded(b.arrayBuffer(), j),
+      step,
+    );
+    if (
+      !confirm(
+        h.count +
+          "개 검사 완료. 같은 내용은 건너뛰고 기존 필기는 유지합니다. 계속할까요?",
+      )
+    )
+      throw Error("사용자 중단");
+    let expected = [],
+      renames = Object.assign(Object.create(null), state.prefs.renames || {});
+    for (let r of rows) {
+      name = r.m.name + " · " + (r.m.size / 1048576).toFixed(1) + " MB";
+      let v = await storeDoc(r.m, file.slice(r.offset, r.end), j, (s, n) =>
+        step(s, r.i, r.offset + n),
+      );
+      expected.push(v);
+      if (v.skip) x.skip++;
+      else {
+        x.added++;
+        x.last = r.i;
+      }
+      if (v.conflict) {
+        x.conflicts++;
+        renames[r.m.id] = v.id;
+      } else delete renames[r.m.id];
+      x.checked++;
+      step("저장 확인", r.i, r.end);
+      if (r.i % 10 === 0)
+        await bounded(new Promise((ok) => setTimeout(ok, 10)), j);
+    }
+    name = "";
+    step("목록 다시 읽기");
+    files = await bounded(readCatalog(), j);
+    let index = new Map(files.map((f) => [f.id, f]));
+    for (let v of expected) {
+      let f = index.get(v.id);
+      if (
+        f?.size !== v.size ||
+        JSON.stringify(f.parts) !== JSON.stringify(v.parts)
+      )
+        throw Error("등록 목록 불일치");
+    }
+    step("필기 병합");
+    let merged = mergeState(state, h.state, renames);
+    merged.prefs.renames = renames;
+    for (let f of files
+      .filter((f) => f.kind === "question" || f.kind === "blank")
+      .sort((a, b) => (a.id < b.id ? -1 : 1))) {
+      let k = JSON.stringify([f.key, f.kind]);
+      merged.prefs.first[k] ??= f.id;
+    }
+    step("학습 기록 저장");
+    await io("state", "readwrite", (s) => s.put(merged, "main"), j);
+    state = merged;
+    x.merged = true;
+    undo = [];
+    redo = [];
+    step("화면 갱신");
+    resetView();
+    view = "inventory";
+    refresh();
+    msg =
+      "자료와 학습 기록을 확인했어요." +
+      (state.alternates.length
+        ? " 겹친 기록은 ‘다른 필기’에서 볼 수 있어요."
+        : "");
+    step("가져오기 완료");
+    $("status").textContent = "✓ " + files.length + "개 등록";
+  } catch (e) {
+    let stage = x.stage;
+    msg =
+      (e.name === "QuotaExceededError" ? "저장 공간 부족" : e.message) +
+      "\n같은 파일을 다시 선택하면 검증 후 이어서 등록해요.";
+    step("중단 · " + stage);
+    $("status").textContent = "가져오기 중단";
+    try {
+      resetView();
+      view = "inventory";
+      refresh();
+    } catch {}
+  } finally {
+    clearInterval(timer);
+    busy = false;
+    job = null;
+    stop.textContent = "닫기";
+    stop.onclick = () => box.close();
+    draw();
+  }
+};
+
+files.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+key = state.prefs.last || "";
+resetView();
+refresh();
+$("status").textContent = files.length + "개 · 준비";
+if (prior() && prior().stage !== "가져오기 완료")
+  $("status").textContent = files.length + "개 · 중단 기록 확인 → 진단 기록";
 </script></html>

@@ -1,1 +1,42 @@
-const C='archive-local-v1';self.addEventListener('install',e=>e.waitUntil((async()=>{let c=await caches.open(C);await c.addAll(['./','./index.html','./manifest.json']);await self.skipWaiting()})()));self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;let u=new URL(e.request.url);if(u.origin!==location.origin&&u.hostname!=='cdn.jsdelivr.net')return;e.respondWith((async()=>{let c=await caches.open(C),r=await c.match(e.request);if(r)return r;let n=await fetch(e.request);if(n.ok)await c.put(e.request,n.clone());return n})())});
+const cacheName = "architect-2.0-" + self.registration.scope;
+const paths = [
+  "./index.html",
+  "./manifest.json",
+  "./pdf.js",
+  "./pdf.worker.js",
+];
+self.addEventListener("install", (event) =>
+  event.waitUntil(
+    (async () => {
+      const c = await caches.open(cacheName);
+      await c.addAll(paths.map((p) => new Request(p, { cache: "reload" })));
+      if (
+        !(await (await c.match(paths[0])).text()).includes(
+          "ARCHITECT ARCHIVE <small>2.0",
+        )
+      )
+        throw Error("배포 중");
+      await self.skipWaiting();
+    })(),
+  ),
+);
+self.addEventListener("activate", (event) =>
+  event.waitUntil(self.clients.claim()),
+);
+self.addEventListener("fetch", (event) => {
+  const r = event.request;
+  if (r.method !== "GET" || !r.url.startsWith(self.registration.scope)) return;
+  event.respondWith(
+    (async () => {
+      const c = await caches.open(cacheName);
+      if (r.mode === "navigate") {
+        try {
+          let n = await fetch(r, { cache: "no-cache" });
+          if (n.ok) return n;
+        } catch {}
+        return (await c.match(paths[0])) || Response.error();
+      }
+      return (await c.match(r, { ignoreSearch: true })) || fetch(r);
+    })(),
+  );
+});
